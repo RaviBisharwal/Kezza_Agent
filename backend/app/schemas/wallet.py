@@ -32,6 +32,7 @@ class CommissionLedgerEntrySchema(BaseModel):
     status: str
     reversal_of_id: str | None = None
     created_at: str
+    approved_at: str | None = None
     treatment_name: str | None = None
 
 

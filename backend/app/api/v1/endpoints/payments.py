@@ -33,7 +33,7 @@ def require_payment_source_key(
             detail="Payment verification credential is too short",
         )
     if not x_payment_verification_key or not hmac.compare_digest(
-        x_payment_verification_key, PAYMENT_VERIFICATION_API_KEY
+        x_payment_verification_key.encode("utf-8"), PAYMENT_VERIFICATION_API_KEY.encode("utf-8")
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

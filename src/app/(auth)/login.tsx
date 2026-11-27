@@ -4,29 +4,35 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { FormField } from '@/components/FormField';
-import { Colors, Space } from '@/constants/theme';
-import { useRequestOtp } from '@/features/auth/hooks';
+import { useAppColors, Space, type ThemeColors } from '@/constants/theme';
+import { useAuthSubmission, useRequestOtp } from '@/features/auth/hooks';
 import { getErrorMessage } from '@/lib/errors';
-import { isIndianMobile, normalizeIndianMobile, toE164 } from '@/lib/phone';
+import { isIndianMobile, MOBILE_LENGTH_ERROR, toE164, useIndianMobileInput } from '@/lib/phone';
 
 export default function LoginScreen() {
-  const [phone, setPhone] = useState('');
+  const colors = useAppColors();
+  const styles = createStyles(colors);
+  const { number: phone, hasExtraDigits, update: updatePhone } = useIndianMobileInput();
   const [error, setError] = useState('');
   const requestOtp = useRequestOtp();
-  const normalized = normalizeIndianMobile(phone);
+  const submission = useAuthSubmission();
 
   function handlePhoneChange(value: string) {
-    setPhone(normalizeIndianMobile(value));
+    updatePhone(value);
     if (error) setError('');
   }
 
-  async function submit() {
+  function submit() {
     setError('');
-    if (!isIndianMobile(normalized)) { setError('Enter a valid 10-digit Indian mobile number.'); return; }
-    try {
-      const result = await requestOtp.mutateAsync(toE164(normalized));
-      router.push({ pathname: '/(auth)/verify', params: { phone: toE164(normalized), devCode: result.dev_code ?? '' } });
-    } catch (caught) { setError(getErrorMessage(caught, 'We could not send the verification code.')); }
+    if (hasExtraDigits) return;
+    if (!isIndianMobile(phone)) { setError('Enter a valid 10-digit Indian mobile number.'); return; }
+    void submission.run(async () => {
+      try {
+        const phoneE164 = toE164(phone);
+        await requestOtp.mutateAsync(phoneE164);
+        router.push({ pathname: '/(auth)/verify', params: { phone: phoneE164 } });
+      } catch (caught) { setError(getErrorMessage(caught, 'We could not send the verification code.')); }
+    });
   }
 
   return (
@@ -42,12 +48,12 @@ export default function LoginScreen() {
           onChangeText={handlePhoneChange}
           placeholder="9876543210"
           keyboardType="number-pad"
-          maxLength={10}
           prefix="+91"
         />
         <Text style={styles.helper}>Enter your 10-digit mobile number.</Text>
+        {hasExtraDigits ? <InlineNotice tone="error">{MOBILE_LENGTH_ERROR}</InlineNotice> : null}
         {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
-        <Button onPress={submit} loading={requestOtp.isPending}>Continue with OTP</Button>
+        <Button onPress={submit} loading={submission.pending} disabled={hasExtraDigits}>Continue with OTP</Button>
       </Card>
 
       <View style={styles.adminDivider}>
@@ -58,6 +64,7 @@ export default function LoginScreen() {
 
       <Button
         variant="secondary"
+        disabled={submission.pending}
         onPress={() => router.push('/(auth)/admin-login')}
       >
         Sign in as Administrator
@@ -68,17 +75,17 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ThemeColors) { return StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: Space.md, marginTop: Space.xxl, marginBottom: Space.md },
-  mark: { width: 42, height: 42, borderRadius: 14, backgroundColor: Colors.teal, alignItems: 'center', justifyContent: 'center' },
-  markText: { color: Colors.white, fontSize: 25, fontWeight: '900' },
-  brandName: { color: Colors.ink, fontSize: 15, letterSpacing: 1.3, fontWeight: '900' },
-  brandAccent: { color: Colors.teal },
-  cardTitle: { fontSize: 19, fontWeight: '800', color: Colors.ink },
-  body: { color: Colors.inkMuted, fontSize: 14, lineHeight: 21 },
-  helper: { color: Colors.inkMuted, fontSize: 12, lineHeight: 18, marginTop: -Space.xs },
+  mark: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.teal, alignItems: 'center', justifyContent: 'center' },
+  markText: { color: colors.onTeal, fontSize: 25, fontWeight: '900' },
+  brandName: { color: colors.ink, fontSize: 15, letterSpacing: 1.3, fontWeight: '900' },
+  brandAccent: { color: colors.teal },
+  cardTitle: { fontSize: 19, fontWeight: '800', color: colors.ink },
+  body: { color: colors.inkMuted, fontSize: 14, lineHeight: 21 },
+  helper: { color: colors.inkMuted, fontSize: 12, lineHeight: 18, marginTop: -Space.xs },
   adminDivider: { flexDirection: 'row', alignItems: 'center', gap: Space.md, marginVertical: Space.sm },
-  dividerLine: { flex: 1, height: 1, backgroundColor: Colors.line },
-  dividerText: { color: Colors.inkMuted, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-  footnote: { marginTop: 'auto', paddingTop: Space.xl, textAlign: 'center', color: Colors.inkMuted, fontSize: 12, lineHeight: 18 },
-});
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
+  dividerText: { color: colors.inkMuted, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  footnote: { marginTop: 'auto', paddingTop: Space.xl, textAlign: 'center', color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
+}); }

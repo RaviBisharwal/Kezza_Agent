@@ -6,7 +6,7 @@ Tests the complete 7-step business flow from agent referral to reward & commissi
 3. Referral attribution is locked
 4. Patient purchases a treatment
 5. Patient receives points rewards in ledger
-6. Agent receives commission in ledger
+6. Admin approves agent treatment coins
 7. Both see their results (Patient sees credit; Agent sees commission & conversion)
 """
 
@@ -120,9 +120,9 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     assert treatment_data["points_earned"] == 50_000
     assert treatment_data["new_points_balance"] == 50_000
 
-    # Step 6: The base tier is 1% (₹500 on this payment).
+    # Step 6: New payments enter treatment review.
     assert treatment_data["referral_converted"] is True
-    assert treatment_data["agent_commission_minor_units"] == 50_000
+    assert treatment_data["agent_commission_minor_units"] in (None, 0)
 
     # =========================================================================
     # Step 7: Both see their results!
@@ -138,23 +138,10 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     assert wallet_data["ledger"][0]["policy_version"] == "inr_v1"
     assert "Premium Teeth Whitening" in wallet_data["ledger"][0]["description"]
 
-    # Payment creates a pending commission for the administrator to review.
-    agent_earnings_res = client.get("/api/v1/wallet/agent", headers=agent_auth_headers)
-    assert agent_earnings_res.status_code == 200
-    earnings_data = agent_earnings_res.json()
-    assert earnings_data["pending_minor_units"] == 50_000
-    assert earnings_data["approved_minor_units"] == 0
-    assert earnings_data["total_earned_minor_units"] == 0
-    assert earnings_data["commission_tier"] == "Base (1%)"
-    assert earnings_data["eligible_direct_agents"] == 0
-    assert len(earnings_data["ledger"]) == 1
-    assert earnings_data["ledger"][0]["amount_minor_units"] == 50_000
-    assert earnings_data["ledger"][0]["currency"] == "INR"
-    assert earnings_data["ledger"][0]["tier_name"] == "Base (1%)"
-    assert earnings_data["ledger"][0]["eligible_direct_agents"] == 0
-    assert earnings_data["ledger"][0]["treatment_name"] == "Premium Teeth Whitening"
+    # Treatment coins only become available after the administrator reviews the amount.
+    wallet_url = "/api/v1/wallet/agent/rewards"
+    assert client.get(wallet_url, headers=agent_auth_headers).json()["treatment_coin_hundredths"] == 0
 
-    # An OTP-authenticated, provisioned admin approves the commission.
     admin_phone = "+919823330003"
     admin_user = User(
         phone_e164=admin_phone,
@@ -172,24 +159,20 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     assert admin_login.json()["user"]["role"] == "admin"
     admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
 
-    pending_res = client.get("/api/v1/admin/commissions/pending", headers=admin_headers)
-    assert pending_res.status_code == 200
-    assert len(pending_res.json()) == 1
-    assert pending_res.json()[0]["agent_code"] == agent_code
-    approval_res = client.post(
-        f"/api/v1/admin/commissions/{pending_res.json()[0]['commission_id']}/approve",
+    pending_res = client.get("/api/v1/admin/rewards/treatments", headers=admin_headers)
+    assert pending_res.status_code == 200, pending_res.text
+    review, = pending_res.json()
+    assert review["collected_minor_units"] == 5_000_000
+    approval = client.post(
+        f"/api/v1/admin/rewards/treatments/{review['id']}/review",
         headers=admin_headers,
+        json={"decision": "approve", "approved_amount_minor_units": 5_000_000, "reason": "Invoice verified"},
     )
-    assert approval_res.status_code == 200, approval_res.text
-    assert approval_res.json()["status"] == "approved"
-    assert approval_res.json()["approved_by_user_id"] == str(admin_user.id)
-
-    # 7b. Agent sees approved earnings and updated referral details
-    agent_earnings_res = client.get("/api/v1/wallet/agent", headers=agent_auth_headers)
-    earnings_data = agent_earnings_res.json()
-    assert earnings_data["pending_minor_units"] == 0
-    assert earnings_data["approved_minor_units"] == 50_000
-    assert earnings_data["total_earned_minor_units"] == 50_000
+    assert approval.status_code == 200, approval.text
+    earnings = client.get(wallet_url, headers=agent_auth_headers).json()
+    assert earnings["treatment_coin_hundredths"] == 5_000_000
+    assert earnings["claimable_blocks"] == 0
+    assert client.get("/api/v1/admin/commissions/pending", headers=admin_headers).json() == []
 
     # 7c. Agent sees referral status converted
     updated_refs_res = client.get("/api/v1/referrals", headers=agent_auth_headers)
@@ -221,7 +204,7 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     )
     assert refund_res.status_code == 200, refund_res.text
     assert refund_res.json()["reversed_points"] == 50_000
-    assert refund_res.json()["reversed_commission_minor_units"] == 50_000
+    assert refund_res.json()["reversed_commission_minor_units"] == 0
 
     refunded_wallet = client.get(
         "/api/v1/wallet/patient",
@@ -235,14 +218,6 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     ]
     assert refunded_wallet["ledger"][0]["reversal_of_id"] == refunded_wallet["ledger"][1]["id"]
 
-    refunded_earnings = client.get(
-        "/api/v1/wallet/agent",
-        headers=agent_auth_headers,
-    ).json()
-    assert refunded_earnings["approved_minor_units"] == 0
-    assert refunded_earnings["total_earned_minor_units"] == 0
-    assert len(refunded_earnings["ledger"]) == 2
-    reversal = next(entry for entry in refunded_earnings["ledger"] if entry["status"] == "reversed")
-    original = next(entry for entry in refunded_earnings["ledger"] if entry["status"] == "approved")
-    assert reversal["amount_minor_units"] == -50_000
-    assert reversal["reversal_of_id"] == original["id"]
+    refunded_earnings = client.get(wallet_url, headers=agent_auth_headers).json()
+    assert refunded_earnings["treatment_coin_hundredths"] == 0
+    assert refunded_earnings["claimable_blocks"] == 0

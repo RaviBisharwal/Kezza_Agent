@@ -1,5 +1,6 @@
 import uuid
 from collections import defaultdict
+from datetime import datetime, timezone
 
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
@@ -15,6 +16,15 @@ from app.services.payment_service import (
     _commission_tier,
     _points_balance,
 )
+
+
+def _ledger_timestamp(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    # SQLite returns naive datetimes for timestamp columns written in UTC.
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat()
 
 
 def get_patient_wallet(patient_id: uuid.UUID, db: Session) -> dict:
@@ -53,7 +63,7 @@ def get_patient_wallet(patient_id: uuid.UUID, db: Session) -> dict:
             "description": entry.description,
             "policy_version": entry.policy_version,
             "reversal_of_id": str(entry.reversal_of_id) if entry.reversal_of_id else None,
-            "created_at": entry.created_at.isoformat() if entry.created_at else "",
+            "created_at": _ledger_timestamp(entry.created_at) or "",
         }
         for entry in entries
     ]
@@ -114,7 +124,8 @@ def get_agent_earnings(agent_id: uuid.UUID, db: Session) -> dict:
                 "currency": currency,
                 "status": entry.status,
                 "reversal_of_id": str(entry.reversal_of_id) if entry.reversal_of_id else None,
-                "created_at": entry.created_at.isoformat() if entry.created_at else "",
+                "created_at": _ledger_timestamp(entry.created_at) or "",
+                "approved_at": _ledger_timestamp(entry.approved_at),
                 "treatment_name": treatment_name,
             }
         )

@@ -1,8 +1,10 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
-INDIAN_MOBILE_PATTERN = r"^\+91[6-9]\d{9}$"
+INDIAN_MOBILE_PATTERN = r"^\+91[6-9][0-9]{9}$"
+ADMIN_PASSWORD_MIN_LENGTH = 6
+ADMIN_PASSWORD_MAX_LENGTH = 128
 
 
 class OtpRequestSchema(BaseModel):
@@ -20,10 +22,10 @@ class OtpVerifySchema(BaseModel):
 
 class UserRegisterSchema(BaseModel):
     phone_e164: str = Field(..., pattern=INDIAN_MOBILE_PATTERN)
-    full_name: str = Field(..., min_length=1, max_length=150)
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
     role: Literal["patient", "agent"] = "patient"
-    email: str | None = None
-    referral_code: str | None = Field(None, description="Optional agent referral code")
+    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] | None = None
+    referral_code: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] | None = None
 
 
 class UserProfileSchema(BaseModel):
@@ -45,5 +47,5 @@ class TokenResponseSchema(BaseModel):
 
 
 class AdminPasswordLoginSchema(BaseModel):
-    email: str = Field(..., min_length=3, max_length=255, description="Administrator email address")
-    password: str = Field(..., min_length=6, max_length=128, description="Administrator password")
+    email: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=255)]
+    password: str = Field(..., min_length=ADMIN_PASSWORD_MIN_LENGTH, max_length=ADMIN_PASSWORD_MAX_LENGTH)

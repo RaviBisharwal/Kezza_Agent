@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { useAppColors } from '@/constants/theme';
 import type { ReferralStatus } from '@/features/referrals/types';
 
 const referralLabels: Record<ReferralStatus, string> = {
@@ -12,16 +12,18 @@ const referralLabels: Record<ReferralStatus, string> = {
 };
 
 export function StatusBadge({ status }: { status: ReferralStatus }) {
+  const colors = useAppColors();
+  const styles = createStyles();
   const positive = status === 'converted';
   const progress = status === 'contacted' || status === 'consultation_booked';
   const palette = positive
-    ? { bg: Colors.greenSoft, fg: Colors.green }
+    ? { bg: colors.greenSoft, fg: colors.green }
     : progress
-    ? { bg: Colors.amberSoft, fg: Colors.amber }
-    : { bg: Colors.softTeal, fg: Colors.tealDark };
+    ? { bg: colors.amberSoft, fg: colors.amber }
+    : { bg: colors.softTeal, fg: colors.tealDark };
   return (
     <View style={[styles.badge, { backgroundColor: palette.bg }]}>
-      <Text style={[styles.text, { color: palette.fg }]}>{referralLabels[status] ?? 'Registered'}</Text>
+      <Text style={[styles.text, { color: palette.fg }]}>{Object.prototype.hasOwnProperty.call(referralLabels, status) ? referralLabels[status] : 'Unknown status'}</Text>
     </View>
   );
 }
@@ -36,20 +38,23 @@ const commissionLabels: Record<CommissionStatus, string> = {
 };
 
 export function CommissionStatusBadge({ status }: { status: CommissionStatus | string }) {
+  const colors = useAppColors();
+  const styles = createStyles();
   const isApproved = status === 'approved';
   const isPaid = status === 'paid';
   const isPending = status === 'pending';
+  const known = Object.prototype.hasOwnProperty.call(commissionLabels, status);
   const palette = isApproved
-    ? { bg: Colors.greenSoft, fg: Colors.green }
+    ? { bg: colors.greenSoft, fg: colors.green }
     : isPaid
-    ? { bg: Colors.softTeal, fg: Colors.tealDark }
+    ? { bg: colors.softTeal, fg: colors.tealDark }
     : isPending
-    ? { bg: Colors.amberSoft, fg: Colors.amber }
-    : { bg: Colors.redSoft, fg: Colors.red };
+    ? { bg: colors.amberSoft, fg: colors.amber }
+    : status === 'reversed'
+    ? { bg: colors.redSoft, fg: colors.red }
+    : { bg: colors.canvas, fg: colors.inkMuted };
 
-  const label =
-    commissionLabels[status as CommissionStatus] ??
-    (status.charAt(0).toUpperCase() + status.slice(1));
+  const label = known ? commissionLabels[status as CommissionStatus] : 'Unknown status';
 
   return (
     <View style={[styles.badge, { backgroundColor: palette.bg }]}>
@@ -58,7 +63,7 @@ export function CommissionStatusBadge({ status }: { status: CommissionStatus | s
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles() { return StyleSheet.create({
   badge: {
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -69,4 +74,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
   },
-});
+}); }

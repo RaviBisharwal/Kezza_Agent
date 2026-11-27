@@ -1,0 +1,93 @@
+import uuid
+
+from sqlalchemy import select
+
+from app.models.agent import Agent
+from app.models.user import User
+from app.tests.test_lead_date import access_headers, lead_accounts, lead_payload
+
+
+WALLET = "/api/v1/wallet/agent/rewards"
+ADMIN = "/api/v1/admin/rewards"
+VERIFY = {"X-Payment-Verification-Key": "test-only-payment-key-for-automated-journey"}
+
+
+def ok(response):
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def add_referred_patient(client, agent, phone):
+    payload = lead_payload(patient_phone_e164=phone)
+    lead = ok(client.post("/api/v1/referrals/lead", headers=agent, json=payload))
+    assert client.post("/api/v1/referrals/lead", headers=agent, json=payload).status_code == 400
+    ok(client.post("/api/v1/auth/otp/request", json={"phone_e164": phone}))
+    ok(client.post("/api/v1/auth/otp/verify", json={"phone_e164": phone, "otp_code": "123456"}))
+    registration = ok(client.post("/api/v1/auth/register", json={
+        "full_name": "Test Patient", "phone_e164": phone, "role": "patient",
+    }))
+    return registration["user"]["patient_id"], lead["id"]
+
+
+def record_and_review(client, admin, patient_id, referral_id, rupees, approved_paise):
+    payment = ok(client.post("/api/v1/payments/verify-collected", headers=VERIFY, json={
+        "patient_id": patient_id, "treatment_name": "Consultation",
+        "amount_rupees": rupees, "payment_reference": str(uuid.uuid4()),
+    }))
+    reviews = ok(client.get(f"{ADMIN}/treatments", headers=admin))
+    row = next(item for item in reviews if item["referral_id"] == referral_id)
+    url = f"{ADMIN}/treatments/{row['id']}/review"
+    ok(client.post(url, headers=admin, json={
+        "decision": "approve", "approved_amount_minor_units": approved_paise, "reason": "Clinic invoice checked",
+    }))
+    return payment["payment_id"]
+
+
+def test_two_patient_claim_carryover_and_fulfilment(client, db_session):
+    agent, admin = lead_accounts(db_session)
+    first, first_ref = add_referred_patient(client, agent, "+919800000121")
+    second, second_ref = add_referred_patient(client, agent, "+919800000122")
+    wallet = lambda: ok(client.get(WALLET, headers=agent))
+    assert wallet()["referral_points"] == 200
+    record_and_review(client, admin, first, first_ref, "60000.00", 6_000_000)
+    assert wallet()["claimable_blocks"] == 0
+    request = {"request_id": str(uuid.uuid4())}
+    assert client.post(WALLET + "/claims", headers=agent, json=request).status_code in (400, 409, 422)
+    second_payment = record_and_review(client, admin, second, second_ref, "65000.00", 6_000_000)
+    assert wallet()["treatment_coin_hundredths"] == 12_000_000
+    assert wallet()["claimable_blocks"] == 1
+    claimed = ok(client.post(WALLET + "/claims", headers=agent, json=request))
+    repeated = ok(client.post(WALLET + "/claims", headers=agent, json=request))
+    assert claimed["id"] == repeated["id"]
+    assert claimed["cash_minor_units"] == claimed["treatment_credit_minor_units"] == 500_000
+    after = wallet()
+    assert after["referral_points"] == 200
+    assert after["treatment_coin_hundredths"] == 2_000_000
+    assert after["claimable_blocks"] == 0 and len(after["claims"]) == 1
+    endpoint = f"{ADMIN}/claims/{claimed['id']}/settlements"
+    payload = {"kind": "treatment", "amount_minor_units": 125_000, "reference": "CLINIC-101", "request_id": str(uuid.uuid4())}
+    assert client.post(endpoint, headers=agent, json=payload).status_code == 403
+    ok(client.post(endpoint, headers=admin, json=payload))
+    ok(client.post(endpoint, headers=admin, json=payload))
+    too_much = {**payload, "request_id": str(uuid.uuid4()), "reference": "CLINIC-102", "amount_minor_units": 375_001}
+    assert client.post(endpoint, headers=admin, json=too_much).status_code in (400, 409, 422)
+    ok(client.post(f"/api/v1/payments/{second_payment}/refund", headers=VERIFY, json={"reason": "Treatment refunded"}))
+    assert wallet()["claimable_blocks"] == 0
+    assert client.post(endpoint, headers=admin, json={**payload, "request_id": str(uuid.uuid4()), "reference": "CLINIC-103"}).status_code in (400, 409, 422)
+
+
+def test_manual_agent_grant_requires_super_admin_and_is_idempotent(client, db_session):
+    agent, admin = lead_accounts(db_session)
+    profile = db_session.scalar(select(Agent))
+    endpoint = f"{ADMIN}/agents/{profile.id}/points"
+    payload = {"points": 130, "reason": "Agent recognition", "request_id": str(uuid.uuid4())}
+    assert client.post(endpoint, headers=admin, json=payload).status_code == 403
+    super_admin = User(full_name="Test Super Admin", phone_e164="+919800000123", role="admin", is_super_admin=True)
+    db_session.add(super_admin)
+    db_session.commit()
+    headers = access_headers(super_admin)
+    ok(client.post(endpoint, headers=headers, json=payload))
+    ok(client.post(endpoint, headers=headers, json=payload))
+    wallet = ok(client.get(WALLET, headers=agent))
+    assert wallet["manual_points"] == 130
+    assert wallet["claimable_blocks"] == 0

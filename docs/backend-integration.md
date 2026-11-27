@@ -71,7 +71,7 @@ The sample route name above is a proposal, not an existing endpoint. The busines
 
 ## Consent boundary
 
-The mobile form requires the agent to confirm the patient agreed to referral follow-up. The existing `ReferralLeadCreateSchema` has no consent field, and its route does not store a consent record. For an auditable production flow, extend the API and database to record the consent state, timestamp, and policy/version or capture the consent through an approved server-side process. The client checkbox alone is not an audit record.
+The mobile form requires the agent to confirm that the patient agreed to referral follow-up. This checkbox is a client confirmation. The optional `sheet_export_consent` field records a separate, timestamped opt-in for Google Sheets. `referral_date` is a date-only value in `YYYY-MM-DD` format. Older clients that omit it default to the current date in India. The server retains its own `created_at` timestamp.
 
 ## Network setup
 

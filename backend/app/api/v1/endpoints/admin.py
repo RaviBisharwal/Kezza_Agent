@@ -1,6 +1,8 @@
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -10,6 +12,7 @@ from app.services.admin_service import (
     approve_commission,
     get_admin_overview,
     list_admin_referrals,
+    list_admin_agents,
     list_branch_financials,
     grant_patient_points,
     list_pending_commissions,
@@ -23,9 +26,13 @@ router = APIRouter(prefix="/admin", tags=["Administrator"])
 @router.get("/overview")
 def get_admin_overview_endpoint(
     _: dict = Depends(get_current_admin),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    return get_admin_overview(db)
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(status_code=422, detail="start_date must be before or equal to end_date")
+    return get_admin_overview(db, start_date=start_date, end_date=end_date)
 
 
 @router.get("/referrals")
@@ -35,11 +42,25 @@ def get_admin_referrals_endpoint(
     return list_admin_referrals(db)
 
 
-@router.get("/reports/branches")
-def get_branch_financials_endpoint(
+@router.get("/agents")
+def get_admin_agents_endpoint(
     _: dict = Depends(get_current_admin), db: Session = Depends(get_db),
 ):
-    return list_branch_financials(db)
+    return list_admin_agents(db)
+
+
+@router.get("/reports/branches")
+def get_branch_financials_endpoint(
+    _: dict = Depends(get_current_admin),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    agent_id: uuid.UUID | None = Query(default=None),
+    treatment: str | None = Query(default=None, max_length=120),
+    db: Session = Depends(get_db),
+):
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(status_code=422, detail="start_date must be before or equal to end_date")
+    return list_branch_financials(db, start_date, end_date, agent_id, treatment)
 
 
 @router.get("/commissions/pending")
@@ -79,10 +100,10 @@ def approve_all_commissions_endpoint(
             admin_user_id=uuid.UUID(current_admin["id"]),
             db=db,
         )
-    except Exception as exc:
+    except SQLAlchemyError as exc:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Commission approvals are temporarily unavailable. Refresh the queue before retrying.",
         ) from exc
 
 

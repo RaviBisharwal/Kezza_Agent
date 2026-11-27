@@ -1,18 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-backend_pid=""
+project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+python="$project_dir/backend/.venv/bin/python"
+if [[ ! -x "$python" ]]; then
+  echo "Backend dependencies are not installed. Follow backend/README.md first." >&2
+  exit 1
+fi
 
-cleanup() {
-  if [[ -n "$backend_pid" ]]; then
-    kill "$backend_pid" 2>/dev/null || true
-    wait "$backend_pid" 2>/dev/null || true
-  fi
-}
-
-trap cleanup EXIT
-
-npm run start:backend &
-backend_pid=$!
-
-npm run start
+exec "$python" "$project_dir/scripts/start-all.py" "$@"

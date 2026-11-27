@@ -5,14 +5,15 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.agent import Agent
-from app.models.patient import Patient
 from app.models.referral import Referral
 from app.schemas.referrals import (
     AgentReferralCodeSchema,
+    CreatedReferralSchema,
     ReferralLeadCreateSchema,
     ReferralResponseSchema,
 )
 from app.services.auth_service import get_current_user
+from app.services.sheets_export import SheetDestination
 from app.services.referral_service import (
     create_referral_lead,
     get_agent_referral_summary,
@@ -40,8 +41,8 @@ def get_my_referral_code(
     try:
         summary = get_agent_referral_summary(agent_id, db)
         return AgentReferralCodeSchema(**summary)
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get("", response_model=list[ReferralResponseSchema])
@@ -62,7 +63,7 @@ def get_agent_referrals(
     return list_agent_referrals(agent_id, db)
 
 
-@router.post("/lead", response_model=ReferralResponseSchema)
+@router.post("/lead", response_model=CreatedReferralSchema)
 def create_lead(
     payload: ReferralLeadCreateSchema,
     current_user: dict = Depends(get_current_user),
@@ -87,8 +88,17 @@ def create_lead(
             service_interest=payload.service_interest,
             preferred_branch_id=payload.preferred_branch_id,
             db=db,
+            referral_date=payload.referral_date,
+            sheet_export_consent=payload.sheet_export_consent,
         )
-        return ReferralResponseSchema(**result)
+        sheet_state = "not_requested"
+        if payload.sheet_export_consent:
+            try:
+                destination = SheetDestination.configured()
+            except ValueError:
+                destination = None
+            sheet_state = "queued" if destination else "awaiting_configuration"
+        return CreatedReferralSchema(**result, sheet_export_state=sheet_state)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 

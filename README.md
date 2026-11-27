@@ -6,7 +6,7 @@ Kezza Agent is a mobile app for field agents, with its FastAPI service included 
 
 1. Sign in with an Indian mobile number and the API's OTP flow.
 2. If the number is new, complete agent registration after OTP verification.
-3. Add a patient lead with their name, mobile number, and optional service interest.
+3. Add a patient lead with their name, mobile number, referral date, service selection, and consent confirmation.
 4. Track the lead through registered, contacted, consultation booked, converted, or closed statuses.
 5. Copy or share the agent referral link.
 6. Review commission earnings returned by `GET /api/v1/wallet/agent`.
@@ -29,12 +29,14 @@ npm run start:all
 
 Expo and FastAPI logs appear in the same terminal. Press Ctrl+C to stop both services. To run them in separate terminals, use `npm run start:backend` and `npm run start`.
 
-Scan the QR code with Expo Go, or press `i` if Xcode's iOS Simulator is installed. The API's local development OTP is returned as `dev_code`; production OTP delivery must be configured on the backend.
+The combined launcher checks database connectivity before starting Expo. If default ports are busy, it selects available ports and connects Expo to this checkout’s API for that run. Set `PORT` to choose the API port or pass `npm run start:all -- --port 8082` to choose the Expo port.
+
+Scan the QR code with Expo Go, or press `i` if Xcode's iOS Simulator is installed. The development login screen displays the local OTP when the API returns a `dev_code`. Production OTP delivery must be configured on the backend.
 
 ## API and privacy notes
 
 - `EXPO_PUBLIC_API_URL` is bundled into the client and is not a place for secrets.
-- The agent must confirm that the patient agreed to have their contact details submitted before creating a lead. The current API schema has no consent field, so this client confirmation is not a server-side consent record.
+- The agent confirms the patient agreed to referral follow-up. Google Sheets export has a separate, optional consent checkbox. The backend records that opt-in with a timestamp.
 - An existing account with a non-agent role is refused by the agent app.
 - API permissions remain enforced by JWT checks on the server; client-side route guards only control navigation.
 

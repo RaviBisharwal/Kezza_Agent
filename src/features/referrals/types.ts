@@ -7,6 +7,9 @@ export type Referral = {
   referring_agent_id: string;
   status: ReferralStatus;
   service_interest: string | null;
+  referral_date?: string | null;
+  referral_points_awarded?: number;
+  sheet_export_state?: 'not_requested' | 'queued' | 'awaiting_configuration';
   created_at: string;
   converted_at: string | null;
 };
@@ -21,5 +24,7 @@ export type ReferralCodeInfo = {
 export type CreateLeadPayload = {
   patient_name: string;
   patient_phone_e164: string;
-  service_interest?: string;
+  service_interest: string;
+  referral_date: string;
+  sheet_export_consent: boolean;
 };

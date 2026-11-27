@@ -8,6 +8,7 @@ Supports:
 """
 
 import argparse
+import getpass
 import re
 import secrets
 import sys
@@ -26,6 +27,7 @@ from sqlalchemy import func, select
 from app.database import SessionLocal
 from app.models.patient import Patient
 from app.models.user import User
+from app.schemas.auth import ADMIN_PASSWORD_MAX_LENGTH, ADMIN_PASSWORD_MIN_LENGTH, INDIAN_MOBILE_PATTERN
 from app.services.admin_service import (
     approve_all_pending_commissions,
     approve_commission,
@@ -34,7 +36,20 @@ from app.services.admin_service import (
 from app.services.auth_service import hash_password
 from app.services.payment_service import process_treatment_payment
 
-PHONE_PATTERN = re.compile(r"^\+91[6-9]\d{9}$")
+PHONE_PATTERN = re.compile(INDIAN_MOBILE_PATTERN)
+
+
+def _prompt_admin_password(email: Optional[str]) -> Optional[str]:
+    """Prompt for email-login credentials without exposing them in shell history."""
+    if not email:
+        return None
+    password = getpass.getpass("New administrator password (12+ characters): ")
+    confirmation = getpass.getpass("Confirm administrator password: ")
+    if password != confirmation:
+        raise ValueError("Passwords do not match")
+    if len(password) < 12:
+        raise ValueError("Administrator passwords must be at least 12 characters long")
+    return password
 
 
 def provision_admin(
@@ -45,35 +60,47 @@ def provision_admin(
     promote_existing: bool = False,
 ) -> str:
     full_name = name.strip()
-    if not full_name:
-        raise ValueError("Administrator name is required")
+    if not 1 <= len(full_name) <= 150:
+        raise ValueError("Administrator name must contain 1 to 150 characters")
 
     clean_email = email.strip().lower() if email else None
     clean_phone = phone_e164.strip() if phone_e164 else None
 
     if not clean_email and not clean_phone:
         raise ValueError("Either an administrator email or phone number is required")
+    if clean_email and (not 3 <= len(clean_email) <= 255 or "@" not in clean_email):
+        raise ValueError("Enter a valid administrator email address up to 255 characters")
 
     if clean_phone and not PHONE_PATTERN.fullmatch(clean_phone):
         raise ValueError(
             "Phone number must be an Indian mobile in E.164 format, for example +919876543210"
         )
 
-    if password and len(password) < 6:
-        raise ValueError("Password must be at least 6 characters long")
+    if password is not None and not ADMIN_PASSWORD_MIN_LENGTH <= len(password) <= ADMIN_PASSWORD_MAX_LENGTH:
+        raise ValueError(f"Password must contain {ADMIN_PASSWORD_MIN_LENGTH} to {ADMIN_PASSWORD_MAX_LENGTH} characters")
 
     hashed_pw = hash_password(password) if password else None
 
     with SessionLocal.begin() as db:
-        user = None
+        email_matches = []
         if clean_email:
-            user = db.scalar(
+            email_matches = db.scalars(
                 select(User).where(func.lower(User.email) == clean_email).with_for_update()
-            )
-        if not user and clean_phone:
-            user = db.scalar(
+            ).all()
+        phone_user = None
+        if clean_phone:
+            phone_user = db.scalar(
                 select(User).where(User.phone_e164 == clean_phone).with_for_update()
             )
+
+        admins = [match for match in email_matches if match.role == "admin"]
+        matches = admins or email_matches
+        if len(matches) > 1:
+            raise ValueError("This email is shared by multiple accounts. Resolve the account records before provisioning.")
+        email_user = matches[0] if matches else None
+        if email_user and phone_user and email_user.id != phone_user.id:
+            raise ValueError("The supplied email and phone belong to different accounts.")
+        user = email_user or phone_user
 
         if user:
             if user.role != "admin" and not promote_existing:
@@ -111,10 +138,10 @@ def _get_admin_id(db, admin_phone: Optional[str] = None) -> uuid.UUID:
     """Find the specified admin or the first active admin user."""
     if admin_phone:
         admin_user = db.scalar(
-            select(User).where(User.phone_e164 == admin_phone.strip(), User.role == "admin")
+            select(User).where(User.phone_e164 == admin_phone.strip(), User.role == "admin", User.is_active.is_(True))
         )
         if not admin_user:
-            raise ValueError(f"Admin account with phone {admin_phone} not found.")
+            raise ValueError("An active administrator with that phone number was not found.")
         return admin_user.id
 
     admin_user = db.scalar(
@@ -256,10 +283,11 @@ def main() -> None:
 
     try:
         if args.command == "provision":
+            password = args.password or _prompt_admin_password(args.email)
             print(provision_admin(
                 name=args.name,
                 email=args.email,
-                password=args.password,
+                password=password,
                 phone_e164=args.phone,
                 promote_existing=args.promote_existing,
             ))
@@ -270,10 +298,11 @@ def main() -> None:
         elif args.command == "record-payment":
             cmd_record_payment(args.patient_phone, args.treatment, args.amount, args.reference)
         elif args.phone or args.email:
+            password = args.password or _prompt_admin_password(args.email)
             print(provision_admin(
                 name=args.name or "Admin",
                 email=args.email,
-                password=args.password,
+                password=password,
                 phone_e164=args.phone,
                 promote_existing=args.promote_existing,
             ))

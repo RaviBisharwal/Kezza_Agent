@@ -20,6 +20,7 @@ from app.models.otp import OtpRequest
 from app.models.patient import Patient
 from app.models.referral import Referral
 from app.models.user import User
+from app.services.referral_lock import lock_referral_phone
 
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24 * 30  # 30 days token
@@ -145,7 +146,7 @@ def request_otp(phone_e164: str, db: Session) -> str:
             OtpRequest.phone_e164 == phone_e164,
             OtpRequest.created_at >= now - OTP_REQUEST_WINDOW,
         )
-        .order_by(OtpRequest.created_at.asc(), OtpRequest.id.asc())
+        .order_by(OtpRequest.created_at.asc(), OtpRequest.expires_at.asc(), OtpRequest.id.asc())
     ))
     if request_times:
         most_recent, was_verified = request_times[-1]
@@ -169,6 +170,7 @@ def request_otp(phone_e164: str, db: Session) -> str:
         phone_e164=phone_e164,
         otp_code=_otp_digest(phone_e164, code),
         expires_at=expires_at,
+        created_at=now,
         is_verified=False,
     )
     db.add(otp_record)
@@ -186,7 +188,7 @@ def verify_otp_code(phone_e164: str, otp_code: str, db: Session) -> bool:
         .where(
             OtpRequest.phone_e164 == phone_e164,
         )
-        .order_by(OtpRequest.created_at.desc(), OtpRequest.id.desc())
+        .order_by(OtpRequest.created_at.desc(), OtpRequest.expires_at.desc(), OtpRequest.id.desc())
         .limit(1)
         .with_for_update()
     )
@@ -209,7 +211,7 @@ def has_verified_otp(phone_e164: str, db: Session) -> bool:
     stmt = (
         select(OtpRequest)
         .where(OtpRequest.phone_e164 == phone_e164)
-        .order_by(OtpRequest.created_at.desc(), OtpRequest.id.desc())
+        .order_by(OtpRequest.created_at.desc(), OtpRequest.expires_at.desc(), OtpRequest.id.desc())
         .limit(1)
     )
     record = db.scalars(stmt).first()
@@ -259,61 +261,40 @@ def register_user(
     Registers a new user as Patient or Agent.
     Patient attribution comes from the referral code or an existing phone-matched lead.
     """
-    user = get_user_by_phone(phone_e164, db)
-    if not user:
-        user = User(
-            phone_e164=phone_e164,
-            full_name=full_name,
-            email=email,
-            role=role,
-            is_active=True,
-        )
-        db.add(user)
-        db.flush()
+    if role == "patient":
+        lock_referral_phone(db, phone_e164)
+
+    # Always insert the account so concurrent registration requests are
+    # resolved by the unique phone constraint before creating either profile.
+    user = User(phone_e164=phone_e164, full_name=full_name, email=email, role=role, is_active=True)
+    db.add(user)
+    db.flush()
 
     if role == "agent":
-        agent = db.scalars(select(Agent).where(Agent.user_id == user.id)).first()
-        if not agent:
-            sponsor_agent_id = None
-            if referral_code:
-                cleaned_code = referral_code.strip().upper()
-                sponsor = db.scalars(
-                    select(Agent).where(Agent.agent_code == cleaned_code)
-                ).first()
-                if not sponsor:
-                    raise ValueError("Referral code is invalid")
-                sponsor_agent_id = sponsor.id
-
-            # Generate unique agent code (e.g. AGT-847291)
-            code_suffix = secrets.token_hex(3).upper()
-            code = f"AGT-{code_suffix}"
-            agent = Agent(
-                user_id=user.id,
-                agent_code=code,
-                sponsor_agent_id=sponsor_agent_id,
-                status="active",
-            )
-            db.add(agent)
-            db.flush()
+        sponsor_agent_id = None
+        if referral_code:
+            sponsor = db.scalar(select(Agent).where(Agent.agent_code == referral_code.strip().upper()))
+            if not sponsor:
+                raise ValueError("Referral code is invalid")
+            sponsor_agent_id = sponsor.id
+        db.add(Agent(
+            user_id=user.id,
+            agent_code=f"AGT-{secrets.token_hex(3).upper()}",
+            sponsor_agent_id=sponsor_agent_id,
+            status="active",
+        ))
     else:
-        # Patient
-        patient = db.scalars(select(Patient).where(Patient.user_id == user.id)).first()
-        if not patient:
-            patient = Patient(user_id=user.id)
-            db.add(patient)
-            db.flush()
-
         # Lock attribution to an existing phone-matched lead when one exists.
         existing_ref = db.scalars(
             select(Referral)
             .where(Referral.patient_phone_e164 == phone_e164)
+            .order_by(Referral.created_at.asc(), Referral.id.asc())
             .with_for_update()
         ).first()
         referring_agent = None
         if referral_code:
-            referral_code_clean = referral_code.strip().upper()
             referring_agent = db.scalars(
-                select(Agent).where(Agent.agent_code == referral_code_clean)
+                select(Agent).where(Agent.agent_code == referral_code.strip().upper())
             ).first()
             if not referring_agent:
                 raise ValueError("Referral code is invalid")
@@ -328,7 +309,6 @@ def register_user(
                 raise ValueError("Referral attribution is already locked to a different agent")
             existing_ref.patient_user_id = user.id
             existing_ref.patient_name = full_name
-            existing_ref.status = "registered"
         elif referring_agent:
             db.add(
                 Referral(
@@ -339,8 +319,10 @@ def register_user(
                     status="registered",
                 )
             )
-        if existing_ref or referring_agent:
-            db.flush()
+        db.add(Patient(
+            user_id=user.id,
+            preferred_branch_id=existing_ref.preferred_branch_id if existing_ref else None,
+        ))
 
     db.commit()
     db.refresh(user)
@@ -367,18 +349,20 @@ def get_current_user(
 
     try:
         payload = decode_access_token(credentials.credentials)
-        user_id = payload.get("sub")
-        if not user_id:
-            raise ValueError()
-        user = db.get(User, uuid.UUID(user_id))
-        if not user or not user.is_active:
-            raise ValueError()
-        return build_user_profile(user, db)
-    except Exception:
+        user_id = uuid.UUID(payload["sub"])
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired access token",
+        ) from exc
+
+    user = db.get(User, user_id)
+    if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired access token",
         )
+    return build_user_profile(user, db)
 
 
 def get_current_admin(
@@ -440,11 +424,12 @@ def authenticate_admin(
 ) -> tuple[str, dict]:
     """Authenticate an administrator by email and password stored in the database."""
     cleaned_email = email.strip().lower()
-    user = db.scalar(
-        select(User).where(func.lower(User.email) == cleaned_email)
-    )
-    if not user or user.role != "admin":
+    users = db.scalars(
+        select(User).where(User.role == "admin", func.lower(User.email) == cleaned_email).limit(2)
+    ).all()
+    if len(users) != 1:
         raise ValueError("Invalid administrator email or password")
+    user = users[0]
 
     if not user.is_active:
         raise ValueError("Administrator account is inactive. Please contact support.")

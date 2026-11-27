@@ -1,7 +1,7 @@
-export function formatMoney(minorUnits: number, currency: string) {
+export function formatMoney(minorUnits: number, currency: string, notation: Intl.NumberFormatOptions['notation'] = 'standard') {
   const amount = minorUnits / 100;
   try {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency, notation, maximumFractionDigits: 2 }).format(amount);
   } catch {
     return `${currency} ${amount.toFixed(2)}`;
   }

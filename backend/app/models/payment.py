@@ -5,7 +5,6 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    Numeric,
     String,
     Uuid,
     func,
@@ -14,6 +13,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.base import Base
+
+# PostgreSQL INTEGER capacity for stored minor units.
+MAX_PAYMENT_MINOR_UNITS = 2_147_483_647
 
 
 class Payment(Base):

@@ -1,10 +1,15 @@
 import uuid
+from datetime import date, datetime, timezone
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.agent import Agent
-from app.models.referral import Referral
+from app.models.branch import Branch
+from app.models.referral import Referral, today_ist
 from app.models.user import User
+from app.services.agent_reward_service import add_referral_bonus
+from app.services.referral_lock import lock_referral_phone
 
 
 def get_agent_referral_summary(agent_id: uuid.UUID, db: Session) -> dict:
@@ -23,8 +28,7 @@ def get_agent_referral_summary(agent_id: uuid.UUID, db: Session) -> dict:
         )
     ) or 0
 
-    # Expo Router maps this URL to the /(auth)/login screen. The referral code
-    # is carried through OTP verification and registration before attribution locks.
+    # This link opens the Kezza patient app with the existing referral code.
     referral_link = f"kezzamobile://login?ref={agent.agent_code}"
 
     return {
@@ -41,31 +45,36 @@ def list_agent_referrals(agent_id: uuid.UUID, db: Session) -> list[dict]:
         .where(Referral.referring_agent_id == agent_id)
         .order_by(Referral.created_at.desc())
     )
-    referrals = db.scalars(stmt).all()
-    results = []
-    for r in referrals:
-        results.append({
-            "id": str(r.id),
-            "patient_name": r.patient_name,
-            "patient_phone_e164": r.patient_phone_e164,
-            "referring_agent_id": str(r.referring_agent_id),
-            "status": r.status,
-            "service_interest": r.service_interest,
-            "created_at": r.created_at.isoformat() if r.created_at else "",
-            "converted_at": r.converted_at.isoformat() if r.converted_at else None,
-        })
-    return results
+    return [_referral_data(referral) for referral in db.scalars(stmt)]
+
+
+def _referral_data(referral: Referral) -> dict:
+    return {
+        "id": str(referral.id),
+        "patient_name": referral.patient_name,
+        "patient_phone_e164": referral.patient_phone_e164,
+        "referring_agent_id": str(referral.referring_agent_id),
+        "status": referral.status,
+        "service_interest": referral.service_interest,
+        "referral_date": referral.referral_date.isoformat(),
+        "created_at": referral.created_at.isoformat() if referral.created_at else "",
+        "converted_at": referral.converted_at.isoformat() if referral.converted_at else None,
+    }
 
 
 def create_referral_lead(
     agent_id: uuid.UUID,
     patient_name: str,
     patient_phone_e164: str,
-    service_interest: str | None,
+    service_interest: str,
     preferred_branch_id: str | None,
     db: Session,
+    *,
+    referral_date: date | None = None,
+    sheet_export_consent: bool = False,
 ) -> dict:
-    # Rule 4: Prevent duplicate referrals for the same phone number
+    # Protect the duplicate check and insert as one operation for this phone.
+    lock_referral_phone(db, patient_phone_e164)
     existing = db.scalars(
         select(Referral).where(Referral.patient_phone_e164 == patient_phone_e164)
     ).first()
@@ -73,12 +82,19 @@ def create_referral_lead(
     if existing:
         raise ValueError(f"Patient with number {patient_phone_e164} has already been registered or referred.")
 
-    # Check if patient already has a user account
+    # Link a registered patient account when the number is already in use.
     patient_user = db.scalars(
         select(User).where(User.phone_e164 == patient_phone_e164)
     ).first()
+    if patient_user is not None and patient_user.role != "patient":
+        raise ValueError("This mobile number belongs to a non-patient account.")
 
-    branch_uuid = uuid.UUID(preferred_branch_id) if preferred_branch_id else None
+    try:
+        branch_uuid = uuid.UUID(preferred_branch_id) if preferred_branch_id else None
+    except ValueError as exc:
+        raise ValueError("Preferred branch ID is invalid.") from exc
+    if branch_uuid is not None and db.get(Branch, branch_uuid) is None:
+        raise ValueError("Preferred branch was not found.")
 
     referral = Referral(
         patient_user_id=patient_user.id if patient_user else None,
@@ -87,19 +103,14 @@ def create_referral_lead(
         referring_agent_id=agent_id,
         preferred_branch_id=branch_uuid,
         service_interest=service_interest,
+        referral_date=referral_date or today_ist(),
+        sheet_export_consented_at=datetime.now(timezone.utc) if sheet_export_consent else None,
         status="registered",
     )
     db.add(referral)
+    db.flush()
+    add_referral_bonus(referral, db)
     db.commit()
     db.refresh(referral)
 
-    return {
-        "id": str(referral.id),
-        "patient_name": referral.patient_name,
-        "patient_phone_e164": referral.patient_phone_e164,
-        "referring_agent_id": str(referral.referring_agent_id),
-        "status": referral.status,
-        "service_interest": referral.service_interest,
-        "created_at": referral.created_at.isoformat() if referral.created_at else "",
-        "converted_at": None,
-    }
+    return _referral_data(referral)

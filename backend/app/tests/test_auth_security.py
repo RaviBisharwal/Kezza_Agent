@@ -5,6 +5,7 @@ import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from unittest.mock import patch
 
 os.environ["APP_ENV"] = "test"
 os.environ["JWT_SECRET"] = "test-auth-secret-that-is-long-enough-for-hmac"
@@ -13,7 +14,7 @@ os.environ["PAYMENT_VERIFICATION_API_KEY"] = "test-only-payment-key-for-automate
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import sessionmaker
 
 from app.base import Base
@@ -23,6 +24,7 @@ from app.main import app as fastapi_app
 import app.models  # noqa: F401
 from app.models.otp import OtpRequest
 from app.models.agent import Agent
+from app.models.branch import Branch
 from app.models.patient import Patient
 from app.models.points import PointsLedger
 from app.models.referral import Referral
@@ -54,7 +56,8 @@ class AuthenticationSecurityTests(unittest.TestCase):
     def setUp(self):
         self.connection = test_engine.connect()
         self.transaction = self.connection.begin()
-        self.db = TestSession(bind=self.connection)
+        self.connection.exec_driver_sql("BEGIN")
+        self.db = TestSession(bind=self.connection, join_transaction_mode="create_savepoint")
 
         def override_get_db():
             yield self.db
@@ -142,6 +145,30 @@ class AuthenticationSecurityTests(unittest.TestCase):
 
         self.assertFalse(verify_otp_code(phone, "123456", self.db))
 
+    def test_latest_otp_is_selected_when_creation_timestamps_match(self):
+        phone = "+919821234572"
+        created = datetime.now(timezone.utc).replace(microsecond=0)
+        self.db.add_all([
+            OtpRequest(
+                id=uuid.UUID(int=2), phone_e164=phone,
+                otp_code=_otp_digest(phone, DEV_OTP_CODE), created_at=created,
+                expires_at=created + timedelta(minutes=10), is_verified=True,
+            ),
+            OtpRequest(
+                id=uuid.UUID(int=1), phone_e164=phone,
+                otp_code=_otp_digest(phone, DEV_OTP_CODE), created_at=created,
+                expires_at=created + timedelta(minutes=10, milliseconds=500),
+            ),
+        ])
+        self.db.flush()
+
+        response = self.client.post(
+            "/api/v1/auth/otp/verify",
+            json={"phone_e164": phone, "otp_code": DEV_OTP_CODE},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "needs_registration")
+
     def test_registration_requires_verified_otp_and_rejects_duplicate_account(self):
         phone = "+919821234569"
         payload = {"phone_e164": phone, "full_name": "Kezza Patient", "role": "patient"}
@@ -160,6 +187,25 @@ class AuthenticationSecurityTests(unittest.TestCase):
         self.assertEqual(registration.status_code, 200, registration.text)
         duplicate = self.client.post("/api/v1/auth/register", json=payload)
         self.assertEqual(duplicate.status_code, 409)
+
+    def test_registration_rejects_account_created_after_initial_check(self):
+        phone = "+919821234573"
+        self.db.add_all([
+            User(phone_e164=phone, full_name="Existing Patient", role="patient"),
+            OtpRequest(
+                phone_e164=phone,
+                otp_code=_otp_digest(phone, DEV_OTP_CODE),
+                expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+                is_verified=True,
+            ),
+        ])
+        self.db.flush()
+
+        with patch("app.api.v1.endpoints.auth.get_user_by_phone", return_value=None):
+            response = self.client.post("/api/v1/auth/register", json={
+                "phone_e164": phone, "full_name": "Concurrent Signup", "role": "agent",
+            })
+        self.assertEqual(response.status_code, 409, response.text)
 
     def test_existing_agent_can_sign_in_with_verified_otp(self):
         user = User(
@@ -217,13 +263,15 @@ class AuthenticationSecurityTests(unittest.TestCase):
         self.db.add(agent_user)
         self.db.flush()
         agent = Agent(user_id=agent_user.id, agent_code="AGT-LEAD24", status="active")
-        self.db.add(agent)
+        branch = Branch(code="LEAD24", name="Test Branch", city="Jaipur")
+        self.db.add_all([agent, branch])
         self.db.flush()
         lead = Referral(
             patient_name="New Patient",
             patient_phone_e164=patient_phone,
             referring_agent_id=agent.id,
-            status="registered",
+            preferred_branch_id=branch.id,
+            status="consultation_booked",
         )
         self.db.add(lead)
         self.db.commit()
@@ -242,6 +290,59 @@ class AuthenticationSecurityTests(unittest.TestCase):
         self.db.refresh(lead)
         self.assertEqual(lead.patient_user_id, uuid.UUID(registered.json()["user"]["id"]))
         self.assertEqual(lead.referring_agent_id, agent.id)
+        self.assertEqual(lead.status, "consultation_booked")
+        patient = self.db.get(Patient, uuid.UUID(registered.json()["user"]["patient_id"]))
+        self.assertEqual(patient.preferred_branch_id, branch.id)
+
+    def test_referral_lead_validates_branch_and_existing_account_role(self):
+        agent_user = User(phone_e164="+919821110031", full_name="Referring Agent", role="agent")
+        self.db.add(agent_user)
+        self.db.flush()
+        self.db.add(Agent(user_id=agent_user.id, agent_code="AGT-LEAD31", status="active"))
+        self.db.flush()
+        headers = {"Authorization": f"Bearer {create_access_token({'sub': str(agent_user.id)})}"}
+        payload = {
+            "patient_name": "Test patient",
+            "patient_phone_e164": "+919821110032",
+            "service_interest": "Hair care",
+        }
+        invalid_branch = self.client.post("/api/v1/referrals/lead", headers=headers, json={
+            **payload, "preferred_branch_id": str(uuid.uuid4()),
+        })
+        self.assertEqual(invalid_branch.status_code, 400, invalid_branch.text)
+        wrong_role = self.client.post("/api/v1/referrals/lead", headers=headers, json={
+            **payload, "patient_phone_e164": agent_user.phone_e164,
+        })
+        self.assertEqual(wrong_role.status_code, 400, wrong_role.text)
+
+    def test_profile_database_error_does_not_invalidate_session(self):
+        user = User(phone_e164="+919821110033", full_name="Existing Agent", role="agent")
+        self.db.add(user)
+        self.db.flush()
+        headers = {"Authorization": f"Bearer {create_access_token({'sub': str(user.id)})}"}
+        database_error = OperationalError("profile lookup", {}, RuntimeError("temporary database error"))
+        with patch.object(self.db, "get", side_effect=database_error):
+            with self.assertRaises(OperationalError):
+                self.client.get("/api/v1/auth/me", headers=headers)
+
+    def test_admin_provisioning_rejects_passwords_beyond_login_limit(self):
+        from app.admin_cli import provision_admin
+
+        with patch("app.admin_cli.SessionLocal", sessionmaker(bind=self.connection)):
+            with self.assertRaisesRegex(ValueError, "128 characters"):
+                provision_admin("Test Administrator", email="long-password@example.com", password="a" * 129)
+
+    def test_admin_provisioning_rejects_email_and_phone_from_different_accounts(self):
+        from app.admin_cli import provision_admin
+
+        admin = User(phone_e164="+919821110034", full_name="Test Administrator", role="admin", email="admin-34@example.com")
+        patient = User(phone_e164="+919821110035", full_name="Test Patient", role="patient")
+        self.db.add_all([admin, patient])
+        self.db.flush()
+
+        with patch("app.admin_cli.SessionLocal", sessionmaker(bind=self.connection)):
+            with self.assertRaisesRegex(ValueError, "different accounts"):
+                provision_admin("Test Administrator", email=admin.email, phone_e164=patient.phone_e164)
 
     def test_patient_registration_cannot_override_locked_agent_attribution(self):
         agent_users = [
@@ -558,6 +659,11 @@ class AuthenticationSecurityTests(unittest.TestCase):
     def test_admin_password_login_lifecycle(self):
         # 1. Create an admin user with hashed password
         password = "AdminSecretPassword123!"
+        self.db.add(User(
+            phone_e164="+919999000003", full_name="Another Kezza User",
+            email="admin@kezza.com", role="patient",
+        ))
+        self.db.flush()
         admin_user = User(
             phone_e164="+919999000001",
             full_name="Kezza Admin",

@@ -1,15 +1,8 @@
 import os
-from pathlib import Path
-
-from dotenv import load_dotenv
-
-backend_dir = Path(__file__).resolve().parent
-env_file = Path(os.environ.get("KEZZA_BACKEND_ENV", backend_dir / ".env"))
+import app.config  # noqa: F401 - load the same configuration as the API and migrations
 
 
 def main() -> None:
-    load_dotenv(env_file)
-
     import uvicorn
 
     uvicorn.run(

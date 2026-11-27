@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { useAppColors } from '@/constants/theme';
 
 // ---------------------------------------------------------------------------
 // Tab Icons — drawn with View primitives, no library required.
@@ -74,6 +74,8 @@ function WalletIcon({ color, size }: { color: ColorValue; size: number }) {
 // ---------------------------------------------------------------------------
 
 function GlassTabBackground() {
+  const colors = useAppColors();
+  const glass = createGlassStyles(colors);
   return (
     <View style={glass.root} pointerEvents="none">
       {/* Layer 1: frosted canvas base */}
@@ -90,19 +92,20 @@ function GlassTabBackground() {
 
 const FILL = { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0 };
 
-const glass = StyleSheet.create({
+function createGlassStyles(colors: ReturnType<typeof useAppColors>) { return StyleSheet.create({
   root:  { ...FILL, overflow: 'hidden' },
-  base:  { ...FILL, backgroundColor: 'rgba(241,252,254,0.93)' },
-  sheen: { ...FILL, top: 1, backgroundColor: 'rgba(255,255,255,0.42)', borderTopLeftRadius: 18, borderTopRightRadius: 18 },
-  rim:   { position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.95)' },
-  glow:  { position: 'absolute', bottom: -20, alignSelf: 'center', width: 140, height: 50, borderRadius: 70, backgroundColor: 'rgba(5,170,189,0.10)' },
-});
+  base:  { ...FILL, backgroundColor: colors.canvas },
+  sheen: { ...FILL, top: 1, backgroundColor: colors.surface, opacity: 0.78, borderTopLeftRadius: 18, borderTopRightRadius: 18 },
+  rim:   { position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+  glow:  { position: 'absolute', bottom: -20, alignSelf: 'center', width: 140, height: 50, borderRadius: 70, backgroundColor: colors.softTeal, opacity: 0.8 },
+}); }
 
 // ---------------------------------------------------------------------------
 // Active tab indicator pill
 // ---------------------------------------------------------------------------
 function ActivePill() {
-  return <View style={{ width: 26, height: 3, borderRadius: 2, backgroundColor: Colors.teal, marginBottom: 3, alignSelf: 'center' }} />;
+  const colors = useAppColors();
+  return <View style={{ width: 26, height: 3, borderRadius: 2, backgroundColor: colors.teal, marginBottom: 3, alignSelf: 'center' }} />;
 }
 
 function Gap() { return <View style={{ height: 6 }} />; }
@@ -115,12 +118,13 @@ const TAB_HEIGHT = Platform.OS === 'ios' ? 80 : 64;
 const TAB_BOTTOM = Platform.OS === 'ios' ? 22 : 6;
 
 export default function AgentTabs() {
+  const colors = useAppColors();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Colors.teal,
-        tabBarInactiveTintColor: Colors.inkMuted,
+        tabBarActiveTintColor: colors.teal,
+        tabBarInactiveTintColor: colors.inkMuted,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '700', marginTop: 0 },
         tabBarStyle: {
           // position:absolute is SAFE now because the entire navigator
@@ -135,7 +139,7 @@ export default function AgentTabs() {
           borderTopWidth: 0,          // rim drawn by GlassTabBackground
           backgroundColor: 'transparent',
           // Soft upward teal shadow
-          shadowColor: '#05AABD',
+          shadowColor: colors.teal,
           shadowOffset: { width: 0, height: -4 },
           shadowOpacity: 0.13,
           shadowRadius: 20,
@@ -173,8 +177,8 @@ export default function AgentTabs() {
       <Tabs.Screen
         name="wallet"
         options={{
-          title: 'Earnings',
-          tabBarAccessibilityLabel: 'Earnings',
+          title: 'Wallet',
+          tabBarAccessibilityLabel: 'Wallet',
           tabBarIcon: ({ color, size, focused }) => (
             <View style={{ alignItems: 'center' }}>
               {focused ? <ActivePill /> : <Gap />}

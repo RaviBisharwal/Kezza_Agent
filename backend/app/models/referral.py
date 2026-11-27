@@ -1,9 +1,15 @@
 import uuid
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Uuid, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.base import Base
+
+
+def today_ist() -> date:
+    return datetime.now(ZoneInfo("Asia/Kolkata")).date()
 
 
 class Referral(Base):
@@ -56,6 +62,10 @@ class Referral(Base):
         nullable=False,
         server_default="registered",
     )
+
+    referral_date: Mapped[date] = mapped_column(Date, nullable=False, default=today_ist)
+
+    sheet_export_consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True),

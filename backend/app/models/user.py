@@ -43,6 +43,8 @@ class User(Base):
         server_default=text("'patient'"),
     )
 
+    is_super_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

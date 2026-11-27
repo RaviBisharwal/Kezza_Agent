@@ -1,4 +1,6 @@
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,14 +17,37 @@ from app.api.v1.endpoints.referrals import router as referrals_router
 from app.api.v1.endpoints.payments import router as payments_router
 from app.api.v1.endpoints.wallet import router as wallet_router
 from app.api.v1.endpoints.admin import router as admin_router
+from app.services.sheets_export import SheetDestination, run_export_loop
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        destination = SheetDestination.configured()
+    except ValueError as error:
+        logger.error("Google Sheets export is disabled. %s", error)
+        destination = None
+    if destination is None:
+        yield
+        return
+
+    stopped = asyncio.Event()
+    task = asyncio.create_task(run_export_loop(destination, stopped))
+    try:
+        yield
+    finally:
+        stopped.set()
+        await task
+
 
 app = FastAPI(
     title="Kezza API",
     description="Patient Rewards and Referral Management API",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 # Enable CORS for React Native & Web clients

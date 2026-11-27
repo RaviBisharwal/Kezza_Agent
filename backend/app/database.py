@@ -1,7 +1,7 @@
 import os
 from typing import Generator
 
-from sqlalchemy import URL, create_engine
+from sqlalchemy import URL, create_engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 import app.config  # noqa: F401 - loads local environment files before reading variables
@@ -9,16 +9,20 @@ import app.config  # noqa: F401 - loads local environment files before reading v
 database_url_str = os.getenv("DATABASE_URL")
 
 if database_url_str:
-    if "sqlite" in database_url_str:
+    database_url = make_url(database_url_str)
+    dialect = database_url.get_backend_name()
+    if dialect == "sqlite":
         engine = create_engine(
-            database_url_str,
+            database_url,
             connect_args={"check_same_thread": False},
         )
     else:
+        if database_url.drivername == "postgresql":
+            database_url = database_url.set(drivername="postgresql+psycopg")
         engine = create_engine(
-            database_url_str,
+            database_url,
             pool_pre_ping=True,
-            connect_args={"connect_timeout": 5},
+            connect_args={"connect_timeout": 5} if dialect == "postgresql" else {},
         )
 else:
     # Build database URL from DB_* environment variables

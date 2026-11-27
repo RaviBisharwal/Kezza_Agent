@@ -5,8 +5,15 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BACKEND_DIR / ".env")
-load_dotenv(BACKEND_DIR.parent / ".env")
+custom_env = os.getenv("KEZZA_BACKEND_ENV")
+if custom_env:
+    env_file = Path(custom_env).expanduser()
+    if not env_file.is_file():
+        raise RuntimeError("The KEZZA_BACKEND_ENV file does not exist.")
+    load_dotenv(env_file)
+else:
+    load_dotenv(BACKEND_DIR / ".env")
+    load_dotenv(BACKEND_DIR.parent / ".env")
 
 # Default closed: production behavior is used unless local/test mode is explicit.
 APP_ENV = os.getenv("APP_ENV", "production").strip().lower()

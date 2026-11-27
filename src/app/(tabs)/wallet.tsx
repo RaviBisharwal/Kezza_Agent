@@ -1,61 +1,51 @@
+import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { CommissionStatusBadge } from '@/components/StatusBadge';
-import { Colors, Space } from '@/constants/theme';
-import { useAgentEarnings } from '@/features/wallet/hooks';
+import { useAppColors, Space, type ThemeColors } from '@/constants/theme';
+import { RewardActivity, RewardsSummary } from '@/features/wallet/RewardsPanel';
+import { useAgentEarnings, useAgentRewards } from '@/features/wallet/hooks';
 import { formatDate, formatMoney } from '@/lib/format';
 import { getErrorMessage } from '@/lib/errors';
 
+const LEDGER_PAGE_SIZE = 30;
+
 export default function WalletScreen() {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
   const earnings = useAgentEarnings();
+  const rewards = useAgentRewards();
+  const [ledgerLimit, setLedgerLimit] = useState(LEDGER_PAGE_SIZE);
   const currencies = Object.entries(earnings.data?.earnings_by_currency ?? {});
+  const reversedIds = new Set(earnings.data?.ledger.flatMap((entry) => (
+    entry.status === 'reversed' && entry.reversal_of_id ? [entry.reversal_of_id] : []
+  )));
 
   return (
     <Screen
       refreshControl={
         <RefreshControl
-          refreshing={earnings.isRefetching}
-          onRefresh={() => void earnings.refetch()}
-          tintColor={Colors.teal}
+          refreshing={earnings.isRefetching || rewards.isRefetching}
+          onRefresh={() => { void rewards.refetch(); void earnings.refetch({ cancelRefetch: false }); }}
+          tintColor={colors.teal}
         />
       }
     >
-      <PageHeading
-        eyebrow="Earnings"
-        title="Your commission"
-        subtitle="Commissions are automatically calculated when a referred patient receives treatment, and credited once approved by Kezza admin."
-      />
+      <PageHeading eyebrow="Agent account" title="Reward wallet" subtitle="Track your points, approved treatments and claims." />
+      <RewardsSummary wallet={rewards} />
+      {rewards.data ? <RewardActivity data={rewards.data} /> : null}
 
       {earnings.isError ? (
         <InlineNotice tone="error">
-          {getErrorMessage(earnings.error, 'Could not load earnings. Pull down to retry.')}
+          {getErrorMessage(earnings.error, 'Could not load earnings.')}
         </InlineNotice>
       ) : null}
 
-      {earnings.isLoading ? (
-        <Card>
-          <Text style={styles.muted}>Loading your commission details…</Text>
-        </Card>
-      ) : earnings.data ? (
+      {earnings.data && earnings.data.ledger.length > 0 ? (
         <>
-          <Card style={styles.tierCard}>
-            <Text style={styles.eyebrow}>CURRENT COMMISSION TIER</Text>
-            <Text style={styles.tierName}>{earnings.data.commission_tier}</Text>
-            <Text style={styles.tierSub}>
-              {earnings.data.tier_percent}% commission rate · {earnings.data.eligible_direct_agents} active direct recruits
-            </Text>
-          </Card>
-
-          {currencies.length === 0 ? (
-            <Card>
-              <Text style={styles.emptyTitle}>No commission activity yet</Text>
-              <Text style={styles.muted}>
-                Commission appears automatically after a verified patient payment is recorded for one of your referrals.
-              </Text>
-            </Card>
-          ) : (
-            currencies.map(([currency, totals]) => (
+          <Text style={styles.groupTitle}>Previous commission plan</Text>
+          {currencies.map(([currency, totals]) => (
               <View key={currency} style={styles.currencyGroup}>
                 <Text style={styles.groupTitle}>{currency} balance</Text>
                 <Card>
@@ -66,55 +56,51 @@ export default function WalletScreen() {
                     strong
                   />
                   <View style={styles.rule} />
-                  <MoneyRow label="Approved" value={totals.approved_minor_units} currency={currency} />
+                  <MoneyRow label="Approved · awaiting payout" value={totals.approved_minor_units} currency={currency} />
                   <MoneyRow label="Pending admin approval" value={totals.pending_minor_units} currency={currency} highlightPending={totals.pending_minor_units > 0} />
                   <MoneyRow label="Paid out" value={totals.paid_minor_units} currency={currency} />
                 </Card>
               </View>
-            ))
-          )}
+            ))}
 
           <View style={styles.sectionHeader}>
             <Text style={styles.groupTitle}>Commission activity</Text>
             <Text style={styles.count}>{earnings.data.ledger.length} entries</Text>
           </View>
 
-          {earnings.data.ledger.length === 0 ? (
-            <Card>
-              <Text style={styles.muted}>No commission entries have been recorded yet.</Text>
-            </Card>
-          ) : (
-            earnings.data.ledger.slice(0, 30).map((entry) => (
-              <Card key={entry.id} style={styles.ledgerCard}>
-                <View style={styles.ledgerTop}>
-                  <Text style={styles.treatment} numberOfLines={1}>
-                    {entry.treatment_name || 'Referral commission'}
-                  </Text>
-                  <Text style={styles.amount}>{formatMoney(entry.amount_minor_units, entry.currency)}</Text>
-                </View>
+          {earnings.data.ledger.slice(0, ledgerLimit).map((entry) => {
+              const reversed = reversedIds.has(entry.id);
+              return (
+                <Card key={entry.id} style={styles.ledgerCard}>
+                  <View style={styles.ledgerTop}>
+                    <Text style={styles.treatment} numberOfLines={1}>
+                      {entry.treatment_name || 'Referral commission'}
+                    </Text>
+                    <Text style={styles.amount}>{formatMoney(entry.amount_minor_units, entry.currency)}</Text>
+                  </View>
 
-                <View style={styles.ledgerMeta}>
-                  <CommissionStatusBadge status={entry.status} />
-                  <Text style={styles.ledgerSub}>
-                    {entry.tier_percent}% rate · {formatDate(entry.created_at)}
-                  </Text>
-                </View>
-              </Card>
-            ))
-          )}
-        </>
-      ) : (
-        <Card>
-          <Text style={styles.muted}>Earnings are currently unavailable.</Text>
-          <Button variant="secondary" onPress={() => void earnings.refetch()}>
-            Try again
+                  <View style={styles.ledgerMeta}>
+                    <CommissionStatusBadge status={reversed ? 'reversed' : entry.status} />
+                    <Text style={styles.ledgerSub}>
+                      {entry.tier_percent}% rate · {formatDate(entry.created_at)}
+                    </Text>
+                  </View>
+                  {entry.approved_at && (entry.status === 'approved' || entry.status === 'paid') ? (
+                    <Text style={styles.ledgerSub}>
+                      {reversed ? 'Originally approved' : 'Approved by Kezza'} on {formatDate(entry.approved_at)}
+                    </Text>
+                  ) : null}
+                </Card>
+              );
+            })}
+          {ledgerLimit < earnings.data.ledger.length ? (
+            <Button variant="secondary" onPress={() => setLedgerLimit((limit) => limit + LEDGER_PAGE_SIZE)}>Show more entries</Button>
+          ) : null}
+          <Button variant="quiet" disabled={earnings.isFetching} onPress={() => void earnings.refetch({ cancelRefetch: false })}>
+            {earnings.isRefetching ? 'Refreshing earnings…' : 'Refresh earnings'}
           </Button>
-        </Card>
-      )}
-
-      <Text style={styles.footer}>
-        Commissions are tracked on the Kezza ledger with verified audit records.
-      </Text>
+        </>
+      ) : null}
     </Screen>
   );
 }
@@ -132,6 +118,8 @@ function MoneyRow({
   strong?: boolean;
   highlightPending?: boolean;
 }) {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
   return (
     <View style={styles.moneyRow}>
       <Text style={[styles.moneyLabel, strong && styles.totalLabel]}>{label}</Text>
@@ -148,29 +136,22 @@ function MoneyRow({
   );
 }
 
-const styles = StyleSheet.create({
-  tierCard: { backgroundColor: Colors.ink, borderColor: Colors.ink },
-  eyebrow: { color: '#9BE7EE', fontSize: 10, letterSpacing: 1.2, fontWeight: '900' },
-  tierName: { color: Colors.white, fontSize: 22, fontWeight: '900' },
-  tierSub: { color: '#D5F5F8', fontSize: 13, lineHeight: 19 },
+function createStyles(colors: ThemeColors) { return StyleSheet.create({
   currencyGroup: { gap: Space.md },
-  groupTitle: { color: Colors.ink, fontSize: 17, fontWeight: '800' },
+  groupTitle: { color: colors.ink, fontSize: 17, fontWeight: '800' },
   moneyRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Space.md, alignItems: 'center' },
-  moneyLabel: { color: Colors.inkMuted, fontSize: 13 },
-  moneyValue: { color: Colors.ink, fontSize: 14, fontWeight: '700' },
-  totalLabel: { color: Colors.ink, fontWeight: '800' },
-  totalValue: { color: Colors.teal, fontSize: 20, fontWeight: '900' },
-  pendingValue: { color: Colors.amber, fontWeight: '800' },
-  rule: { height: 1, backgroundColor: Colors.line },
-  emptyTitle: { color: Colors.ink, fontWeight: '800', fontSize: 16 },
-  muted: { color: Colors.inkMuted, fontSize: 13, lineHeight: 19 },
+  moneyLabel: { color: colors.inkMuted, fontSize: 13, flexShrink: 1 },
+  moneyValue: { color: colors.ink, fontSize: 14, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
+  totalLabel: { color: colors.ink, fontWeight: '800' },
+  totalValue: { color: colors.teal, fontSize: 20, fontWeight: '900' },
+  pendingValue: { color: colors.amber, fontWeight: '800' },
+  rule: { height: 1, backgroundColor: colors.line },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: Space.sm },
-  count: { color: Colors.inkMuted, fontSize: 12, fontWeight: '700' },
+  count: { color: colors.inkMuted, fontSize: 12, fontWeight: '700' },
   ledgerCard: { padding: Space.lg, gap: Space.sm },
   ledgerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space.md },
-  treatment: { flex: 1, color: Colors.ink, fontWeight: '800', fontSize: 15 },
-  amount: { color: Colors.teal, fontSize: 15, fontWeight: '900' },
+  treatment: { flex: 1, color: colors.ink, fontWeight: '800', fontSize: 15 },
+  amount: { color: colors.teal, fontSize: 15, fontWeight: '900', flexShrink: 1, textAlign: 'right' },
   ledgerMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
-  ledgerSub: { color: Colors.inkMuted, fontSize: 12, fontWeight: '600' },
-  footer: { textAlign: 'center', color: Colors.inkMuted, fontSize: 11, lineHeight: 16, marginTop: Space.sm },
-});
+  ledgerSub: { color: colors.inkMuted, fontSize: 12, fontWeight: '600' },
+}); }

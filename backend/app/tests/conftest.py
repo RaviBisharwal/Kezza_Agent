@@ -11,6 +11,8 @@ except ImportError:
 # Set testing database URL before importing app modules
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["APP_ENV"] = "test"
+os.environ["JWT_SECRET"] = "isolated-test-suite-signing-key"
+os.environ["DEV_OTP_CODE"] = "123456"
 os.environ["PAYMENT_VERIFICATION_API_KEY"] = "test-only-payment-key-for-automated-journey"
 
 from app.base import Base
@@ -43,11 +45,15 @@ if pytest is not None:
     def db_session():
         connection = test_engine.connect()
         transaction = connection.begin()
-        session = TestingSessionLocal(bind=connection)
-        yield session
-        session.close()
-        transaction.rollback()
-        connection.close()
+        # SQLite needs an explicit transaction before the first SAVEPOINT.
+        connection.exec_driver_sql("BEGIN")
+        session = TestingSessionLocal(bind=connection, join_transaction_mode="create_savepoint")
+        try:
+            yield session
+        finally:
+            session.close()
+            transaction.rollback()
+            connection.close()
 
     @pytest.fixture
     def client(db_session):
@@ -55,6 +61,8 @@ if pytest is not None:
             yield db_session
 
         fastapi_app.dependency_overrides[get_db] = override_get_db
-        with TestClient(fastapi_app) as c:
-            yield c
-        fastapi_app.dependency_overrides.clear()
+        try:
+            with TestClient(fastapi_app) as c:
+                yield c
+        finally:
+            fastapi_app.dependency_overrides.pop(get_db, None)

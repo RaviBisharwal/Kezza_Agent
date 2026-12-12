@@ -40,10 +40,11 @@ function tones(colors: ThemeColors): Record<StatTone, { background: string; icon
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     tile: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Space.md, padding: Space.md, borderRadius: Radius.panel, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
-    compactTile: { gap: Space.sm, padding: Space.sm + 2 },
+    // Compact tiles sit three or four to a row, so the icon goes above the text to leave the label the full width.
+    compactTile: { flexDirection: 'column', alignItems: 'flex-start', gap: Space.sm, padding: Space.sm + 2 },
     badge: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
     compactBadge: { width: 30, height: 30, borderRadius: 9 },
-    copy: { flex: 1, minWidth: 0, gap: 2 },
+    copy: { flex: 1, minWidth: 0, gap: 2, alignSelf: 'stretch' },
     label: { ...Type.caption, color: colors.inkMuted },
     compactLabel: { fontSize: 11, lineHeight: 14 },
     value: { ...Type.figure, color: colors.ink },

@@ -4,11 +4,11 @@ import { InlineNotice } from '@/components/Button';
 import { GlassDisclosure } from '@/components/GlassDisclosure';
 import { BackBar, Card, PageHeading, Screen } from '@/components/Screen';
 import { Radius, useAppColors, Space, type ThemeColors } from '@/constants/theme';
+import { AppearanceSettings } from '@/features/profile/AppearanceSettings';
 import { useAgentReferralCode } from '@/features/referrals/hooks';
 import { RewardsSummary } from '@/features/wallet/RewardsPanel';
 import { useAgentRewards } from '@/features/wallet/hooks';
 import { useAuthStore } from '@/store/auth-store';
-import { useThemeStore, type ThemeMode } from '@/store/theme-store';
 
 const policies = [
   {
@@ -30,8 +30,6 @@ export default function ProfileScreen({ onClose }: { onClose?: () => void }) {
   const styles = createStyles(colors);
   const user = useAuthStore((state) => state.user);
   const signOut = useAuthStore((state) => state.signOut);
-  const mode = useThemeStore((state) => state.mode);
-  const setMode = useThemeStore((state) => state.setMode);
   const rewards = useAgentRewards();
   const code = useAgentReferralCode();
   const [expandedPolicy, setExpandedPolicy] = useState<string | null>(null);
@@ -93,28 +91,7 @@ export default function ProfileScreen({ onClose }: { onClose?: () => void }) {
         ))}
       </View>
 
-      <Card style={styles.settingsCard}>
-        <Text accessibilityRole="header" style={styles.sectionTitle}>Appearance</Text>
-        <View style={styles.modeSelector} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
-          {(['light', 'dark'] as ThemeMode[]).map((choice) => {
-            const selected = mode === choice;
-            return (
-              <Pressable
-                key={choice}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                onPress={() => { void setMode(choice); }}
-                style={({ pressed }) => [styles.modeOption, selected && styles.modeOptionSelected, pressed && styles.pressed]}
-              >
-                <View style={[styles.modeIndicator, selected && styles.modeIndicatorSelected]} aria-hidden>
-                  {selected ? <View style={styles.modeIndicatorDot} /> : null}
-                </View>
-                <Text style={[styles.modeText, selected && styles.modeTextSelected]}>{choice === 'light' ? 'Light' : 'Dark'}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </Card>
+      <AppearanceSettings />
 
       <Pressable
         accessibilityRole="button"
@@ -158,15 +135,6 @@ function createStyles(colors: ThemeColors) { return StyleSheet.create({
   infoValue: { color: colors.ink, fontSize: 13, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
   sectionTitle: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   policyList: { gap: Space.sm },
-  settingsCard: { gap: Space.sm },
-  modeSelector: { flexDirection: 'row', gap: Space.sm, marginTop: Space.xs },
-  modeOption: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Space.sm, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: Radius.control },
-  modeOptionSelected: { borderColor: colors.teal, backgroundColor: colors.softTeal },
-  modeIndicator: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: colors.inkMuted, alignItems: 'center', justifyContent: 'center' },
-  modeIndicatorSelected: { borderColor: colors.tealDark },
-  modeIndicatorDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.tealDark },
-  modeText: { color: colors.inkMuted, fontSize: 13, fontWeight: '600' },
-  modeTextSelected: { color: colors.tealDark },
   signOutButton: { minHeight: 44, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: Radius.control, alignItems: 'center', justifyContent: 'center' },
   signOutText: { color: colors.red, fontSize: 14, fontWeight: '600' },
   pressed: { opacity: 0.75 },

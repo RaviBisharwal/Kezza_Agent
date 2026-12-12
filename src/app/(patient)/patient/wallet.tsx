@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/Button';
+import { Icon } from '@/components/Icon';
 import { Card, PageHeading, Screen } from '@/components/Screen';
-import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
+import { Radius, Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { usePatientPayments, usePatientWallet } from '@/features/patient/hooks';
 import { formatPoints, PatientActivityList, PatientBalance, PatientError, PatientLoading } from '@/features/patient/PatientUI';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -28,13 +29,16 @@ export default function PatientWalletScreen() {
     <Screen refreshControl={
       <RefreshControl refreshing={wallet.isRefetching || payments.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />
     }>
-      <PageHeading title="My wallet" />
+      <PageHeading title="My Wallet" subtitle="Your Kezza Coins, treatment credit and payments." />
       {wallet.isLoading ? <PatientLoading label="Loading your wallet…" /> : null}
       {wallet.isError ? <PatientError error={wallet.error} onRetry={() => void wallet.refetch()} /> : null}
       {wallet.data ? (
         <>
           <PatientBalance points={wallet.data.total_points} credit={wallet.data.credit_minor_units} currency={wallet.data.currency} />
-          <Card><Text style={styles.text}>{wallet.data.points_rate_description}</Text></Card>
+          <Card style={styles.info}>
+            <View aria-hidden style={styles.infoIcon}><Icon name="info" size={18} color={colors.tealDark} /></View>
+            <Text style={[styles.text, styles.infoText]}>{wallet.data.points_rate_description}</Text>
+          </Card>
           <PatientActivityList entries={currentEntries.slice(0, ledgerLimit)} />
           {historicalEntries.length ? (
             <>
@@ -57,6 +61,7 @@ export default function PatientWalletScreen() {
           <Text accessibilityRole="header" style={styles.heading}>Treatment payments</Text>
           {payments.data.length === 0 ? <Text style={styles.text}>No payments recorded.</Text> : payments.data.slice(0, paymentLimit).map((payment) => (
             <View key={payment.id} style={styles.payment}>
+              <View aria-hidden style={styles.paymentIcon}><Icon name="file-text" size={16} color={colors.tealDark} /></View>
               <View style={styles.details}>
                 <Text style={styles.heading}>{payment.treatment_name}</Text>
                 <Text style={styles.text}>{formatDate(payment.created_at)} · {payment.status}</Text>
@@ -77,5 +82,9 @@ function createStyles(colors: ThemeColors) {
     text: { color: colors.inkMuted, fontSize: 13, lineHeight: 19 },
     payment: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Space.sm, paddingTop: Space.md, borderTopWidth: 1, borderColor: colors.line },
     details: { flex: 1, gap: Space.xs },
+    paymentIcon: { width: 34, height: 34, borderRadius: Radius.control, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softTeal },
+    info: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+    infoIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softTeal },
+    infoText: { flex: 1 },
   });
 }

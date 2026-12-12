@@ -39,3 +39,8 @@ export function toE164(value: string) {
 export function isIndianE164(value: string) {
   return value.length === 13 && value.startsWith('+91') && isIndianMobile(value.slice(3));
 }
+
+/** Shows +919876543210 as "+91 98765 43210"; any other value is returned unchanged. */
+export function formatIndianPhone(value: string) {
+  return isIndianE164(value) ? `+91 ${value.slice(3, 8)} ${value.slice(8)}` : value;
+}

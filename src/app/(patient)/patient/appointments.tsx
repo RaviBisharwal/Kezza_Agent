@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
+import { Icon } from '@/components/Icon';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { useAppointmentChange, useAppointmentClock, useAppointments, useDoctors, useSlots } from '@/features/patient/hooks';
@@ -71,21 +72,32 @@ export default function PatientAppointments() {
     <Screen refreshControl={
       <RefreshControl refreshing={appointments.isRefetching || doctors.isRefetching || slots.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />
     }>
-      <PageHeading title="Appointments" />
+      <PageHeading title="Appointments" subtitle="Book, reschedule or cancel your consultations." />
       {message ? <InlineNotice tone={message.tone}>{message.text}</InlineNotice> : null}
       {selection ? (
         <Card>
           <Text accessibilityRole="header" style={styles.sectionTitle}>{selection.appointmentId ? 'Reschedule' : 'Choose a time'}</Text>
-          <Text style={styles.rowTitle}>{selection.doctor.name}</Text>
-          <Text style={styles.muted}>{selection.doctor.specialization} · {selection.doctor.branch_name}</Text>
+          <View style={styles.doctor}>
+            <View aria-hidden style={styles.doctorIcon}><Icon name="stethoscope" size={22} color={colors.tealDark} /></View>
+            <View style={styles.doctorCopy}>
+              <Text style={styles.rowTitle}>{selection.doctor.name}</Text>
+              <Text style={styles.muted}>{selection.doctor.specialization} · {selection.doctor.branch_name}</Text>
+            </View>
+          </View>
           {slots.isLoading ? <PatientLoading label="Loading available times…" /> : null}
           {slots.isError ? <PatientError error={slots.error} onRetry={() => void slots.refetch()} /> : null}
           {slots.data?.length === 0 ? <Text style={styles.muted}>No times are available for this doctor.</Text> : null}
-          {slots.data?.map((slot) => (
-            <Button key={slot.id} variant={offer?.id === slot.id ? 'primary' : 'secondary'} disabled={change.isPending} onPress={() => setSelectedSlot(slot)}>
-              {formatSlot(slot.starts_at)} IST
-            </Button>
-          ))}
+          {slots.data?.length ? (
+            <View style={styles.slots}>
+              {slots.data.map((slot) => (
+                <View key={slot.id} style={styles.slot}>
+                  <Button variant={offer?.id === slot.id ? 'primary' : 'secondary'} disabled={change.isPending} onPress={() => setSelectedSlot(slot)}>
+                    {formatSlot(slot.starts_at)} IST
+                  </Button>
+                </View>
+              ))}
+            </View>
+          ) : null}
           {offer ? (
             <Button loading={change.isPending} onPress={() => void submitBooking()}>
               {selection.appointmentId ? 'Confirm new time' : 'Request appointment'}
@@ -133,8 +145,13 @@ export default function PatientAppointments() {
               <Text accessibilityRole="header" style={styles.sectionTitle}>Book consultation</Text>
               {doctors.data.length === 0 ? <Text style={styles.muted}>No doctors are available for online booking.</Text> : doctors.data.map((doctor) => (
                 <View key={doctor.id} style={styles.record}>
-                  <Text style={styles.rowTitle}>{doctor.name}</Text>
-                  <Text style={styles.muted}>{doctor.specialization} · {doctor.branch_name}</Text>
+                  <View style={styles.doctor}>
+                    <View aria-hidden style={styles.doctorIcon}><Icon name="stethoscope" size={22} color={colors.tealDark} /></View>
+                    <View style={styles.doctorCopy}>
+                      <Text style={styles.rowTitle}>{doctor.name}</Text>
+                      <Text style={styles.muted}>{doctor.specialization} · {doctor.branch_name}</Text>
+                    </View>
+                  </View>
                   <Button variant="soft" icon="forward" onPress={() => chooseDoctor(doctor)}>View available times</Button>
                 </View>
               ))}
@@ -154,5 +171,10 @@ function createStyles(colors: ThemeColors) {
     record: { borderTopWidth: 1, borderColor: colors.line, paddingTop: Space.md, gap: Space.sm },
     group: { gap: Space.sm },
     actions: { flexDirection: 'row', gap: Space.sm, flexWrap: 'wrap' },
+    doctor: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+    doctorIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softTeal },
+    doctorCopy: { flex: 1, minWidth: 0, gap: 2 },
+    slots: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
+    slot: { flexGrow: 1, flexBasis: 150 },
   });
 }

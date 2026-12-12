@@ -1,11 +1,13 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import { useState } from 'react';
-import { Platform, RefreshControl, Share, Text } from 'react-native';
+import { Platform, RefreshControl, Share, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
+import { Icon } from '@/components/Icon';
 import { Card, PageHeading, Screen } from '@/components/Screen';
+import { StatTile } from '@/components/StatTile';
 import { StatusBadge } from '@/components/StatusBadge';
-import { useAppColors } from '@/constants/theme';
+import { Radius, Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { useCreatePatientInvitation, usePatientAttribution, usePatientInvitation } from '@/features/patient/hooks';
 import { formatPoints, PatientError, PatientLoading } from '@/features/patient/PatientUI';
 import { getErrorMessage } from '@/lib/errors';
@@ -13,13 +15,13 @@ import { formatDate } from '@/lib/format';
 
 export default function PatientReferralScreen() {
   const colors = useAppColors();
+  const styles = createStyles(colors);
   const attribution = usePatientAttribution();
   const invitation = usePatientInvitation();
   const createInvitation = useCreatePatientInvitation();
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const data = attribution.data;
   const invitationLink = invitation.data?.code ? Linking.createURL('patient-invite', { queryParams: { code: invitation.data.code } }) : null;
-  const textStyle = { color: colors.inkMuted, fontSize: 14, lineHeight: 20 };
 
   async function copyLink() {
     if (!invitationLink) return;
@@ -47,16 +49,25 @@ export default function PatientReferralScreen() {
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={attribution.isRefetching || invitation.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />}>
-      <PageHeading title="Refer a friend" />
+      <PageHeading title="Refer a Friend" subtitle="Invite friends and family to Kezza Healthcare." />
       {invitation.isLoading ? <PatientLoading label="Loading invitations…" /> : null}
       {invitation.isError ? <PatientError error={invitation.error} onRetry={() => void invitation.refetch()} /> : null}
       {invitation.data ? (
         <Card>
-          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: '700' }}>Your invitation</Text>
-          <Text style={textStyle}>Verified signups {formatPoints(invitation.data.successful_signups)}</Text>
+          <View style={styles.head}>
+            <View aria-hidden style={styles.headIcon}><Icon name="gift" size={24} color={colors.tealDark} /></View>
+            <View style={styles.grow}>
+              <Text accessibilityRole="header" style={styles.title}>Your invitation</Text>
+              <Text style={styles.text}>Friends who sign up with your link are counted here.</Text>
+            </View>
+          </View>
+          <StatTile icon="users" tone="green" label="Verified signups" value={formatPoints(invitation.data.successful_signups)} />
           {invitationLink ? (
             <>
-              <Text selectable style={textStyle}>{invitationLink}</Text>
+              <View style={styles.linkBox}>
+                <Icon name="link" size={16} color={colors.inkMuted} />
+                <Text selectable style={[styles.text, styles.grow]}>{invitationLink}</Text>
+              </View>
               {Platform.OS !== 'web' ? <Button onPress={() => void shareLink()}>Share invitation</Button> : null}
               <Button variant="secondary" onPress={() => void copyLink()}>Copy invitation link</Button>
             </>
@@ -69,16 +80,32 @@ export default function PatientReferralScreen() {
       {attribution.isError ? <PatientError error={attribution.error} onRetry={() => void attribution.refetch()} /> : null}
       {data ? (
         <Card>
-          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: '700' }}>How you joined</Text>
-          {data.has_referral ? (
-            <>
-              {data.referring_agent_code ? <Text style={textStyle}>Referral partner {data.referring_agent_code}</Text> : null}
-              {data.status ? <StatusBadge status={data.status} /> : null}
-              {data.converted_at ? <Text style={textStyle}>Converted on {formatDate(data.converted_at)}</Text> : null}
-            </>
-          ) : <Text style={textStyle}>You registered directly with Kezza.</Text>}
+          <View style={styles.head}>
+            <View aria-hidden style={styles.headIcon}><Icon name="user-check" size={22} color={colors.tealDark} /></View>
+            <View style={styles.grow}>
+              <Text accessibilityRole="header" style={styles.title}>How you joined</Text>
+              {data.has_referral ? (
+                <>
+                  {data.referring_agent_code ? <Text style={styles.text}>Referral partner {data.referring_agent_code}</Text> : null}
+                  {data.converted_at ? <Text style={styles.text}>Converted on {formatDate(data.converted_at)}</Text> : null}
+                </>
+              ) : <Text style={styles.text}>You registered directly with Kezza.</Text>}
+            </View>
+          </View>
+          {data.has_referral && data.status ? <StatusBadge status={data.status} /> : null}
         </Card>
       ) : null}
     </Screen>
   );
+}
+
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    head: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+    headIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softTeal },
+    grow: { flex: 1, minWidth: 0, gap: 2 },
+    title: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+    text: { color: colors.inkMuted, fontSize: 14, lineHeight: 20 },
+    linkBox: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, padding: Space.md, borderRadius: Radius.control, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.inputLine, backgroundColor: colors.subtle },
+  });
 }

@@ -88,9 +88,17 @@ export function AdminTreatmentDialog({ referral, onClose }: { referral: AdminRef
         </>
       ) : (
         <>
+          {referral.self_referral ? (
+            <InlineNotice>This is {referral.agent_code}’s own number. The treatment goes to their patient wallet, and no commission is paid.</InlineNotice>
+          ) : referral.patient_is_partner ? (
+            <InlineNotice>This number also belongs to a referral partner. The treatment goes to their patient wallet, and {referral.agent_code} earns the commission as usual.</InlineNotice>
+          ) : null}
           <FormField label="Amount collected (₹)" placeholder="40000.00" value={amount} onChangeText={setAmount} maxLength={11} editable={!mutation.isPending} compact />
           {amount && amountPaise === null ? <Text style={styles.error}>Enter a positive payment in rupees with up to two decimals.</Text> : null}
-          <Text style={styles.caption}>Use this for a clinic payment that hasn’t already been recorded. The referring agent earns treatment points and commission after admin approval.</Text>
+          <Text style={styles.caption}>
+            Use this for a clinic payment that hasn’t already been recorded.
+            {referral.self_referral ? '' : ' The referring agent earns treatment points and commission after admin approval.'}
+          </Text>
           {mutation.isError ? <InlineNotice tone="error">{getErrorMessage(mutation.error, 'Could not confirm the treatment. Try again to check this request.')}</InlineNotice> : null}
           <View style={styles.actions}>
             <AdminAction label="Cancel" onPress={onClose} disabled={mutation.isPending} />

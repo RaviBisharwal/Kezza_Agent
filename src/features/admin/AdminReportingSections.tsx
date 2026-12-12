@@ -143,6 +143,9 @@ function ReferralRow({ referral, table, styles, onAction }: {
   const addedDate = new Date(referral.created_at);
   const added = Number.isNaN(addedDate.getTime()) ? date : addedDateFormat.format(addedDate);
   const visit = referral.visit_date ? formatReferralDate(referral.visit_date) : 'Not scheduled';
+  const partnerFlag = referral.self_referral ? 'Partner’s own number · no commission'
+    : referral.patient_is_partner ? 'Also a referral partner' : null;
+  const flag = partnerFlag ? <Text style={styles.flag}>{partnerFlag}</Text> : null;
   const status = referralStatuses.includes(referral.status) ? (
     <StatusBadge status={referral.status as ReferralStatus} />
   ) : (
@@ -177,6 +180,7 @@ function ReferralRow({ referral, table, styles, onAction }: {
           <View style={styles.patientCell}>
             <Text style={styles.cellTitle}>{referral.patient_name}</Text>
             <Text style={styles.muted}>{referral.patient_phone_e164}</Text>
+            {flag}
           </View>
           {status}
         </View>
@@ -209,6 +213,7 @@ function ReferralRow({ referral, table, styles, onAction }: {
       <View role="cell" style={styles.patientCell}>
         <Text style={styles.cellTitle}>{referral.patient_name}</Text>
         <Text style={styles.muted}>{referral.patient_phone_e164}</Text>
+        {flag}
         {status}
       </View>
       <View role="cell" style={styles.agentCell}>
@@ -365,6 +370,7 @@ function createStyles(colors: ThemeColors) {
     columnHeading: { color: colors.inkMuted, fontSize: 11, fontWeight: '700', lineHeight: 16, letterSpacing: 0.2 },
     label: { color: colors.inkMuted, fontWeight: '600', fontSize: 12, lineHeight: 17 },
     muted: { color: colors.inkMuted, fontSize: 12, lineHeight: 17 },
+    flag: { color: colors.tealDark, fontSize: 12, lineHeight: 17, fontWeight: '700' },
     unknownStatus: { color: colors.inkMuted, textTransform: 'capitalize', fontSize: 12, fontWeight: '700' },
     referralCard: { padding: Space.md, gap: Space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     referralHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: Space.sm },

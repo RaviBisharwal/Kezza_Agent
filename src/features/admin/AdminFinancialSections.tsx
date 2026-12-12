@@ -71,16 +71,16 @@ export function AdminWallets({ active }: { active: boolean }) {
         ) : (
           <>
             {searchQuery.isError ? <AdminQueryError title="Patient wallets could not refresh" error={searchQuery.error} onRetry={() => void searchQuery.refetch()} /> : null}
-            {searchQuery.isLoading ? <AdminState title={recent ? 'Loading recent treatments…' : 'Finding patients…'} loading /> : null}
+            {searchQuery.isLoading ? <AdminState title={recent ? 'Loading recent patients…' : 'Finding patients…'} loading /> : null}
             {searchQuery.isSuccess && matches.length === 0 ? (
               <AdminState
-                title={recent ? 'No treatment payments recorded' : 'No patients found'}
-                detail={recent ? 'Patients appear here once a treatment payment is recorded. You can also search for an existing wallet.' : 'Check the spelling or search by mobile number.'}
+                title={recent ? 'No patients yet' : 'No patients found'}
+                detail={recent ? 'Patients appear here when they sign up or a treatment is recorded.' : 'Check the spelling or search by mobile number.'}
               />
             ) : null}
             {matches.length ? (
               <View style={styles.results}>
-                <Text accessibilityRole="header" style={styles.listHeading}>{recent ? 'Recent treated patients' : 'Search results'}</Text>
+                <Text accessibilityRole="header" style={styles.listHeading}>{recent ? 'Recent patients' : 'Search results'}</Text>
                 {matches.slice(0, limit).map((match) => {
                   const selected = match.phone_e164 === patient?.phone_e164;
                   return (
@@ -98,6 +98,7 @@ export function AdminWallets({ active }: { active: boolean }) {
                         <Text style={styles.rowTitle}>{match.full_name}</Text>
                         <Text style={styles.caption}>{match.phone_e164}</Text>
                         {match.wallet_status === 'pending_signup' ? <Text style={styles.caption}>Signup pending</Text> : null}
+                        {match.agent_code ? <Text style={styles.partnerTag}>Partner · {match.agent_code}</Text> : null}
                       </View>
                       <View style={styles.balance}>
                         <Text style={styles.balanceValue}>{formatMoney(match.treatment_paid_minor_units, 'INR')}</Text>
@@ -144,7 +145,7 @@ function PatientWalletDetails({ patient, active }: { patient: AdminPatient; acti
 
   return (
     <>
-      <AdminPanel title={patient.full_name} description={patient.phone_e164}>
+      <AdminPanel title={patient.full_name} description={patient.agent_code ? `${patient.phone_e164} · Referral partner ${patient.agent_code}` : patient.phone_e164}>
         <View style={styles.metrics}>
           <View style={styles.metric}>
             <Text style={styles.caption}>Total treatment paid (INR)</Text>
@@ -523,6 +524,7 @@ function createStyles(colors: ThemeColors) {
     rowCopy: { flex: 1, gap: Space.xs },
     rowTitle: { color: colors.ink, fontWeight: '700', fontSize: 14, lineHeight: 20 },
     caption: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
+    partnerTag: { color: colors.tealDark, fontSize: 12, lineHeight: 18, fontWeight: '700' },
     validation: { color: colors.red, fontSize: 12, lineHeight: 18, marginTop: -Space.sm },
     balance: { alignItems: 'flex-end', gap: 2 },
     balanceValue: { color: colors.ink, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },

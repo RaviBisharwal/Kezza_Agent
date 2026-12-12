@@ -58,6 +58,10 @@ export type AdminReferral = {
   branch_id?: string | null; branch_name: string | null;
   referral_date?: string | null; visit_date?: string | null; created_at: string;
   treatment?: ReferralTreatmentReceipt | null;
+  /** The partner referred their own number: the treatment goes to their patient wallet, with no commission. */
+  self_referral?: boolean;
+  /** The number also belongs to a referral partner. */
+  patient_is_partner?: boolean;
 };
 
 export type ReferralTreatmentReceipt = {
@@ -103,6 +107,8 @@ export type AdminPatient = {
   treatment_count: number;
   wallet_status: 'active' | 'pending_signup';
   latest_treatment_at: string | null;
+  /** Set when the wallet belongs to a referral partner's own account. */
+  agent_code?: string | null;
 };
 
 export type PatientTreatment = Pick<ReferralTreatmentReceipt,

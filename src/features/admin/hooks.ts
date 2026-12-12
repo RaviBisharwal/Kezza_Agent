@@ -15,7 +15,7 @@ export class AdminReportContractError extends Error {
   }
 }
 
-type Fields<T> = { [Key in keyof T]: 'string' | 'nullableString' | 'number' | 'boolean' | 'optionalDate' | 'optionalNumber' | 'optionalString' | 'optionalTreatment' };
+type Fields<T> = { [Key in keyof T]: 'string' | 'nullableString' | 'number' | 'boolean' | 'optionalBoolean' | 'optionalDate' | 'optionalNumber' | 'optionalString' | 'optionalTreatment' };
 
 const overviewFields: Fields<AdminOverview> = {
   patients: 'number', active_patients: 'number', active_agents: 'number', total_agents: 'number',
@@ -38,6 +38,7 @@ const referralFields: Fields<AdminReferral> = {
   referral_id: 'string', patient_name: 'string', patient_phone_e164: 'string', status: 'string',
   service_interest: 'nullableString', agent_code: 'string', agent_name: 'string', branch_name: 'nullableString', created_at: 'string',
   referral_date: 'optionalDate', visit_date: 'optionalDate', branch_id: 'optionalString', treatment: 'optionalTreatment',
+  self_referral: 'optionalBoolean', patient_is_partner: 'optionalBoolean',
 };
 type ReferralEditReceipt = ReferralRecordChanges & Pick<AdminReferral, 'referral_id' | 'branch_name'>;
 const referralEditFields: Fields<ReferralEditReceipt> = {
@@ -49,6 +50,7 @@ const patientFields: Fields<AdminPatient> = {
   patient_id: 'nullableString', referral_id: 'nullableString', full_name: 'string', phone_e164: 'string',
   total_points: 'number', credit_minor_units: 'number', treatment_paid_minor_units: 'number',
   pending_treatment_coins: 'number', treatment_count: 'number', wallet_status: 'string', latest_treatment_at: 'nullableString',
+  agent_code: 'optionalString',
 };
 const patientTreatmentFields: Fields<PatientTreatment> = {
   payment_id: 'string', treatment_name: 'string', amount_minor_units: 'number', currency: 'string',
@@ -70,6 +72,7 @@ function matchesFields<T extends object>(value: unknown, fields: Fields<T>): val
     if (type === 'optionalNumber') return field == null || (typeof field === 'number' && Number.isSafeInteger(field));
     if (type === 'nullableString') return field === null || typeof field === 'string';
     if (type === 'optionalString') return field == null || typeof field === 'string';
+    if (type === 'optionalBoolean') return field == null || typeof field === 'boolean';
     if (type === 'optionalDate') return field == null || (typeof field === 'string' && parseReferralDate(field) !== null);
     if (type === 'optionalTreatment') return field == null || isTreatmentReceipt(field);
     return typeof field === type;

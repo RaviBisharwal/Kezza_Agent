@@ -1,14 +1,17 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.agent import Agent
 from app.schemas.single_line_text import SingleLineText
 from app.services.access_control import get_session_agent
+from app.services.admin_service import list_admin_agents
+from app.services.agent_points import PointResetConflict, THRESHOLD_HUNDREDTHS, point_cycle_snapshot, reset_point_cycle
 from app.services.agent_reward_service import (
     claim_agent_reward,
     get_agent_rewards,
@@ -34,6 +37,12 @@ class RequestId(BaseModel):
 class GrantPoints(RequestId):
     points: int = Field(strict=True, gt=0, le=2_147_483_647)
     reason: SingleLineText = Field(min_length=3, max_length=255)
+
+
+class ResetPointCycle(RequestId):
+    reason: SingleLineText = Field(min_length=3, max_length=255)
+    expected_current_hundredths: int = Field(strict=True, gt=0, lt=THRESHOLD_HUNDREDTHS)
+    expected_version: int = Field(strict=True, ge=0, le=2_147_483_647)
 
 
 class TreatmentReview(BaseModel):
@@ -113,6 +122,42 @@ def grant_agent_reward_points(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@admin_router.get("/agents/point-cycles")
+def agent_point_cycles(
+    query: SingleLineText | None = Query(default=None, max_length=150),
+    offset: int = Query(default=0, ge=0, le=50_000),
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """One page of referral agents, each with the points in their current cycle."""
+    agents = list_admin_agents(db, query=query, offset=offset, limit=limit)
+    return [{**agent, "point_cycle": point_cycle_snapshot(uuid.UUID(agent["agent_id"]), db)} for agent in agents]
+
+
+@admin_router.get("/agents/{agent_id}/point-cycle")
+def agent_point_cycle(agent_id: uuid.UUID, db: Session = Depends(get_db)):
+    if db.get(Agent, agent_id) is None:
+        raise HTTPException(404, "Referral agent not found")
+    return point_cycle_snapshot(agent_id, db, history=True)
+
+
+@admin_router.post("/agents/{agent_id}/point-cycle/reset")
+def manual_point_cycle_reset(
+    agent_id: uuid.UUID, payload: ResetPointCycle,
+    admin: dict = Depends(get_current_admin), db: Session = Depends(get_db),
+):
+    try:
+        return reset_point_cycle(agent_id, uuid.UUID(admin["id"]), payload.request_id, payload.reason,
+                                 payload.expected_current_hundredths, payload.expected_version, db)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except PointResetConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "This reset overlaps another request. Refresh and try again.") from exc
 
 
 @admin_router.get("/claims")

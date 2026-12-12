@@ -9,7 +9,7 @@ from app.models.agent import Agent
 from app.models.commission import CommissionLedger
 from app.models.payment import Payment
 from app.models.points import PointsLedger
-from app.services.agent_reward_service import tracked_treatment_commissions
+from app.services.agent_points import tracked_treatment_commissions
 from app.services.payment_service import (
     INR_POLICY_VERSION,
     LEGACY_ZAR_POLICY_VERSION,

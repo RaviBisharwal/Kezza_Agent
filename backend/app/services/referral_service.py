@@ -141,7 +141,7 @@ def create_referral_lead(
         if branch is None or not branch.is_active:
             raise ValueError("Choose an active branch.")
 
-    agent = db.scalar(select(Agent).where(Agent.id == agent_id, Agent.status == "active").with_for_update())
+    agent = db.scalar(select(Agent).where(Agent.id == agent_id, Agent.status == "active").with_for_update(key_share=True))
     if agent is None:
         raise PermissionError("Active agent profile required")
 

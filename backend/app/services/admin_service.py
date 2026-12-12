@@ -15,6 +15,7 @@ from app.models.branch import Branch
 from app.models.referral import Referral
 from app.models.user import WALLET_ROLES, User
 from app.schemas.admin import COMMISSION_BATCH_LIMIT
+from app.services.agent_points import lock_agent_point_account, record_completed_cycles
 from app.services.agent_reward_service import check_admin
 from app.services.domain_audit import record_domain_event
 from app.services.payment_service import INR_POLICY_VERSION, POINTS_PER_RUPEE_OF_TREATMENT_CREDIT, get_referral_treatments
@@ -208,12 +209,13 @@ def edit_referral_record(
     }
 
 
-def list_admin_agents(db: Session) -> list[dict]:
+def list_admin_agents(db: Session, *, query: str | None = None, offset: int = 0, limit: int = 500) -> list[dict]:
+    stmt = (select(Agent.id, Agent.agent_code, Agent.status, User.full_name)
+            .join(User, User.id == Agent.user_id))
+    if query:
+        stmt = stmt.where(or_(User.full_name.icontains(query, autoescape=True), Agent.agent_code.icontains(query, autoescape=True)))
     rows = db.execute(
-        select(Agent.id, Agent.agent_code, Agent.status, User.full_name)
-        .join(User, User.id == Agent.user_id)
-        .order_by(User.full_name.asc(), Agent.agent_code.asc())
-        .limit(500)
+        stmt.order_by(User.full_name.asc(), Agent.agent_code.asc()).offset(offset).limit(limit)
     ).all()
     return [{"agent_id": str(agent_id), "agent_code": code, "status": status, "full_name": name}
             for agent_id, code, status, name in rows]
@@ -565,9 +567,11 @@ def approve_commission(
         if expected_amount_minor_units is not None and commission.amount_minor_units != expected_amount_minor_units:
             raise ValueError("The commission amount changed. Refresh and review it again before approving.")
 
+        lock_agent_point_account(commission.agent_id, db)
         commission.status = "approved"
         commission.approved_at = datetime.now(timezone.utc)
         commission.approved_by_user_id = admin_user_id
+        record_completed_cycles(commission.agent_id, db)
         record_domain_event(db, "commission.approved", "commission", commission.id,
                             actor_kind="admin", actor_user_id=admin_user_id)
         db.commit()

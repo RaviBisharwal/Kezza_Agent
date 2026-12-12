@@ -56,9 +56,12 @@ def get_admin_referrals_endpoint(
 
 @router.get("/agents")
 def get_admin_agents_endpoint(
+    query: SingleLineText | None = Query(default=None, max_length=150),
+    offset: int = Query(default=0, ge=0, le=50_000),
+    limit: int = Query(default=500, ge=1, le=500),
     db: Session = Depends(get_db),
 ):
-    return list_admin_agents(db)
+    return list_admin_agents(db, query=query, offset=offset, limit=limit)
 
 
 @router.patch("/referrals/{referral_id}")

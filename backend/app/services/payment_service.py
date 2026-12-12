@@ -17,6 +17,7 @@ from app.models.points import PointsLedger
 from app.models.referral import Referral
 from app.models.treatment_payment_correction import TreatmentPaymentCorrection
 from app.models.user import WALLET_ROLES, User
+from app.services.agent_points import lock_agent_point_account, record_completed_cycles
 from app.services.agent_reward_service import check_admin, reverse_treatment_rewards
 from app.services.domain_audit import record_domain_event
 from app.services.referral_lock import lock_referral_phone
@@ -368,6 +369,9 @@ def correct_referral_treatment(
     commission_amount = calculate_commission_minor_units(amount, Decimal(commission.tier_percent))
     if commission_amount == 0:
         raise ValueError("Enter a treatment amount large enough to earn at least one paise of commission.")
+    if commission.status == "approved":
+        lock_agent_point_account(commission.agent_id, db)
+        record_completed_cycles(commission.agent_id, db)
     db.add(TreatmentPaymentCorrection(
         payment_id=payment.id, admin_user_id=admin_user_id, reason=reason,
         previous_amount_minor_units=payment.amount_minor_units, amount_minor_units=amount,
@@ -599,6 +603,13 @@ def reverse_treatment_payment(
                 CommissionLedger.status.in_(("pending", "approved", "paid")),
             )
         ).all()
+        legacy_agent_id = db.scalar(select(AgentTreatmentReview.agent_id).where(AgentTreatmentReview.id == payment.id))
+        agent_ids = {original.agent_id for original in original_commissions}
+        if legacy_agent_id is not None:
+            agent_ids.add(legacy_agent_id)
+        for agent_id in sorted(agent_ids):
+            lock_agent_point_account(agent_id, db)
+            record_completed_cycles(agent_id, db)
         reversed_commission_minor_units = 0
         for original in original_commissions:
             db.add(

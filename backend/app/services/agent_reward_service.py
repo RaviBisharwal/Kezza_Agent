@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -14,10 +14,10 @@ from app.models.agent import Agent
 from app.models.agent_reward import (
     AgentRewardAllocation, AgentRewardClaim, AgentRewardCredit, AgentRewardSettlement, AgentTreatmentReview,
 )
-from app.models.commission import CommissionLedger
 from app.models.payment import Payment
 from app.models.referral import Referral
 from app.models.user import User
+from app.services.agent_points import commission_point_totals, lock_agent_point_account, point_cycle_snapshot, record_completed_cycles
 from app.services.domain_audit import record_domain_event
 
 # One treatment coin per approved INR; hundredths of a coin match payment paise.
@@ -56,6 +56,7 @@ def _add_credit(db, agent_id, kind, amount_hundredths, earned_at, **source):
 def add_referral_bonus(referral: Referral, db: Session) -> int:
     credit = _add_credit(db, referral.referring_agent_id, "referral", 100 * 100,
                          datetime.now(timezone.utc), referral_id=referral.id)
+    record_completed_cycles(referral.referring_agent_id, db)
     return credit.amount_hundredths // 100
 
 
@@ -77,8 +78,11 @@ def backfill_referral_bonuses(db: Session, *, apply: bool = False) -> list[dict]
         .order_by(Referral.created_at, Referral.id)
     ).all()
     now = datetime.now(timezone.utc)
+    agent_ids = sorted({referral.referring_agent_id for referral, _ in rows}) if apply else []
     leads = []
     try:
+        for agent_id in agent_ids:
+            lock_agent_point_account(agent_id, db)
         for referral, agent_code in rows:
             leads.append({"referral_id": str(referral.id), "agent_code": agent_code,
                           "lead_added": referral.created_at.date().isoformat(), "coins": 100})
@@ -88,6 +92,8 @@ def backfill_referral_bonuses(db: Session, *, apply: bool = False) -> list[dict]
                 db.flush()
                 record_domain_event(db, "agent_reward.backfilled", "agent_reward_credit", credit.id, actor_kind="operator")
         if apply:
+            for agent_id in agent_ids:
+                record_completed_cycles(agent_id, db)
             db.commit()
     except IntegrityError:
         db.rollback()
@@ -102,34 +108,8 @@ def add_treatment_review(referral: Referral, payment: Payment, now: datetime, db
     ))
 
 
-def tracked_treatment_commissions(agent_id: UUID):
-    """Count each eligible verified treatment once, even with duplicate historical ledger entries."""
-    approved = CommissionLedger.status.in_(["approved", "paid"])
-    legacy_review = select(AgentTreatmentReview.id).where(AgentTreatmentReview.id == Payment.id).exists()
-    ranked = (
-        select(
-            CommissionLedger.id.label("commission_id"), CommissionLedger.status,
-            Payment.amount_minor_units.label("point_hundredths"),
-            func.row_number().over(
-                partition_by=Payment.id,
-                order_by=(case((approved, 0), else_=1), CommissionLedger.created_at, CommissionLedger.id),
-            ).label("rank"),
-        )
-        .join(Payment, Payment.id == CommissionLedger.payment_id)
-        .where(
-            CommissionLedger.agent_id == agent_id, CommissionLedger.reversal_of_id.is_(None),
-            CommissionLedger.status.in_(["pending", "approved", "paid"]),
-            Payment.status == "verified", Payment.currency == "INR", Payment.amount_minor_units > 0,
-            func.coalesce(CommissionLedger.referral_id, Payment.referral_id).is_not(None),
-            ~legacy_review,
-        )
-        .subquery()
-    )
-    return select(ranked.c.commission_id, ranked.c.status, ranked.c.point_hundredths).where(ranked.c.rank == 1)
-
-
 def _agent_lock(agent_id: UUID, db: Session) -> Agent:
-    agent = db.get(Agent, agent_id, with_for_update=True, populate_existing=True)
+    agent = db.get(Agent, agent_id, with_for_update={"key_share": True}, populate_existing=True)
     if agent is None:
         raise ValueError("Agent not found")
     return agent
@@ -202,6 +182,7 @@ def review_treatment(review_id, admin_user_id, approved_amount_minor_units, reas
     review.reviewed_by_user_id = admin_user_id
     if status == "approved":
         _add_credit(db, review.agent_id, "treatment", approved_amount_minor_units, now, review_id=review.id)
+        record_completed_cycles(review.agent_id, db)
     record_domain_event(db, f"treatment_review.{status}", "treatment_review", review.id,
                         actor_kind="admin", actor_user_id=admin_user_id)
     db.commit()
@@ -269,6 +250,7 @@ def grant_agent_points(agent_id, admin_user_id, points, reason, request_id, db):
         credit = _add_credit(db, agent_id, "manual", points * 100, datetime.now(timezone.utc),
                              request_id=request_id, granted_by_user_id=admin_user_id, reason=reason)
         db.flush()
+        record_completed_cycles(agent_id, db)
         record_domain_event(db, "agent.points_granted", "agent_reward_credit", credit.id,
                             actor_kind="admin", actor_user_id=admin_user_id)
     db.commit()
@@ -333,17 +315,14 @@ def get_agent_rewards(agent_id, db):
         balances[credit["kind"]] += credit["remaining_hundredths"]
         if credit["remaining_hundredths"]:
             expiries.append(credit["expires_at"])
-    tracked = tracked_treatment_commissions(agent_id).subquery()
-    approved_points, pending_points = db.execute(select(
-        func.coalesce(func.sum(tracked.c.point_hundredths).filter(tracked.c.status.in_(["approved", "paid"])), 0),
-        func.coalesce(func.sum(tracked.c.point_hundredths).filter(tracked.c.status == "pending"), 0),
-    )).one()
-    lifetime_reward_points = sum(credit["amount_hundredths"] for credit in credit_rows if credit["status"] != "reversed")
+    approved_points, pending_points = commission_point_totals(agent_id, db)
+    point_cycle = point_cycle_snapshot(agent_id, db)
     claims = list_reward_claims(db, agent_id=agent_id)
     return {
-        "total_earned_points": (int(approved_points) + lifetime_reward_points) / 100,
-        "treatment_points": int(approved_points) / 100,
-        "pending_treatment_points": int(pending_points) / 100,
+        "total_earned_points": point_cycle["lifetime_hundredths"] / 100,
+        "point_cycle": point_cycle,
+        "treatment_points": approved_points / 100,
+        "pending_treatment_points": pending_points / 100,
         "referral_points": balances["referral"] // 100, "manual_points": balances["manual"] // 100,
         "bonus_points": (balances["referral"] + balances["manual"]) // 100,
         "treatment_coin_hundredths": balances["treatment"], "threshold_coin_hundredths": CLAIM_COIN_HUNDREDTHS,

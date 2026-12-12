@@ -5,6 +5,7 @@ from app.models.branch import Branch
 from app.models.patient import Patient
 from app.models.patient_invitation import PatientInvitation, PatientInvitationSignup
 from app.models.agent import Agent
+from app.models.agent_point_reset import AgentPointReset
 from app.models.agent_reward import AgentRewardAllocation, AgentRewardClaim, AgentRewardCredit, AgentRewardSettlement, AgentTreatmentReview
 from app.models.referral import Referral
 from app.models.referral_sheet_export import ReferralSheetExport
@@ -25,6 +26,7 @@ __all__ = [
     "PatientInvitation",
     "PatientInvitationSignup",
     "Agent",
+    "AgentPointReset",
     "AgentRewardAllocation",
     "AgentRewardClaim",
     "AgentRewardCredit",

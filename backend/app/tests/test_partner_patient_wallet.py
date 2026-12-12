@@ -114,6 +114,7 @@ def test_partner_opens_their_patient_wallet_once_and_it_links_their_own_lead(cli
     headers = access_headers(user, db_session)
     db_session.commit()
     assert client.get(DASHBOARD, headers=headers).status_code == 403
+    assert client.get("/api/v1/doctors", headers=headers).status_code == 403
 
     first = client.post(WALLET, headers=headers)
     second = client.post(WALLET, headers=headers)
@@ -125,6 +126,8 @@ def test_partner_opens_their_patient_wallet_once_and_it_links_their_own_lead(cli
     assert db_session.scalar(select(func.count(Patient.id)).where(Patient.user_id == user.id)) == 1
     assert referral.patient_user_id == user.id
     assert client.get(DASHBOARD, headers=headers).status_code == 200
+    # With a wallet the partner can browse doctors to book an appointment, like any patient.
+    assert client.get("/api/v1/doctors", headers=headers).status_code == 200
     # Partners refer people with their partner link, not with patient invitations.
     assert client.post("/api/v1/patients/me/invitation", headers=headers).status_code == 403
 

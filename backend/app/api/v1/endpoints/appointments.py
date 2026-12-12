@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models.appointment import ClinicStaff, Doctor
 from app.models.branch import Branch
 from app.models.patient import Patient
-from app.models.user import User
+from app.models.user import WALLET_ROLES, User
 from app.schemas.appointments import (
     AppointmentCreate, AppointmentResponse, AppointmentStatus, AppointmentUpdate, DoctorCreate,
     DoctorResponse, DoctorUpdate, SlotCreate, SlotResponse, StaffAppointmentResponse, StaffGrant, StaffResponse,
@@ -38,7 +38,9 @@ def _super_scope(scope: ClinicalScope = Depends(_scope)) -> ClinicalScope:
 
 
 def _directory_access(user: dict = Depends(get_current_user)) -> None:
-    if user.get("role") not in {"admin", "patient"}:
+    # Referral partners who also opened a patient wallet book appointments like any patient.
+    has_wallet = user.get("role") in WALLET_ROLES and user.get("patient_id") is not None
+    if user.get("role") not in {"admin", "patient"} and not has_wallet:
         raise HTTPException(403, "Patient or clinic account required")
 
 

@@ -22,7 +22,7 @@ Configure edge limits for auth and API requests across all replicas, plus body l
 
 Run the backend tests, client type check, lint, and a production web export. Use `npm audit` on the lockfile and `pip-audit` on the resolved Python environment, including the bootstrap tools and optional Google auth packages when installed. Use security-patched `pip` and `setuptools` in the Python build environment. Review transitive advisories and repeat the build and tests after upgrades. Keep audit output and verify that the release build comes from the reviewed lockfile. [npm audit](https://docs.npmjs.com/cli/commands/npm-audit/) · [PyPA pip-audit](https://github.com/pypa/pip-audit)
 
-A re-run of `npm audit --omit=dev` on December 11, 2026 still reported three high-severity package entries from one Expo Router 57 dependency chain through `query-string` and `decode-uri-component` (client-side denial of service from crafted URLs). The patched `decode-uri-component` 0.5.1 is ESM-only, so it cannot be forced under the CommonJS `query-string` 7 that Expo Router 57 loads. Expo Router 58 removes that dependency: verify an Expo SDK 58 upgrade on web, iOS and Android before public deployment. The same day `pip-audit` found no known vulnerabilities in `requirements.txt`, `requirements-sheets.txt` or the installed Python environment.
+On December 12, 2026, `npm audit` reported zero known advisories for the Expo SDK 58 lockfile. On December 11, 2026, `pip-audit` found no known vulnerabilities in `requirements.txt`, `requirements-sheets.txt` or the installed Python environment. Repeat the audits with the release lockfile and runtime environment.
 
 Set `SENTRY_DSN` to forward security warnings (lockouts, code-request limits, refused origins, rate limiting) and server errors to an alert channel; the integration sends log records only, never request data or stack variables. [High-severity advisory](https://github.com/advisories/GHSA-qr28-fpjm-wq7f) · [Expo SDK upgrade guide](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/)
 
@@ -44,7 +44,7 @@ Status of the application code on December 11, 2026, verified by the backend tes
 | --- | --- | --- |
 | A01 Broken Access Control | Admin, agent and patient routes resolve the role from the database on every request; agents see only their own records; financial grants need a super admin | Branch-scoped administrators, if branch managers should see only their branch |
 | A02 Security Misconfiguration | Production refuses HTTP, unknown hosts, open CORS, API docs, default secrets and unverified database TLS; security headers on every response | Edge TLS, firewall, CSP for the web host |
-| A03 Software Supply Chain Failures | Locked dependencies, npm overrides, `pip-audit` clean | Expo SDK 58 upgrade for the `decode-uri-component` advisories |
+| A03 Software Supply Chain Failures | Locked dependencies and clean npm and Python audits | Repeat the audits against release dependencies |
 | A04 Cryptographic Failures | PBKDF2-SHA256 (600,000 rounds) passwords, keyed OTP digests, AES-GCM authenticator secrets and backups | Database storage encryption and key custody at the host |
 | A05 Injection | ORM queries with bound parameters; validated, length-limited input | None known |
 | A06 Insecure Design | Append-only ledgers and audit log, idempotent grants, reviewed-batch approvals, provisioned agents in production | Threat review for new payment integrations |

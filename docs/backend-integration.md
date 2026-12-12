@@ -30,7 +30,7 @@ The FastAPI service is included in this project under `backend/`. It runs separa
 | Audited points credit | `POST /api/v1/admin/patients/{patient_id}/points` | Super admin only (`403` otherwise): append a positive patient points adjustment with reason and acting admin recorded in the ledger. The body needs a `request_id` UUID; repeating it for the same patient and grant returns the original receipt, and reusing it for a different grant returns `409`. |
 | Verify collected payment | `POST /api/v1/payments/verify-collected` | Integration: record a verified payment and referral conversion. Patient coin credits require an admin action. |
 
-Every request after authentication uses the server-issued bearer token. The mobile client never writes to PostgreSQL or changes a reward balance directly.
+Native authenticated requests use a server-issued bearer token stored with SecureStore. Web requests use the API session cookie. Both connect to the same FastAPI service and PostgreSQL database.
 
 ## Current admin dashboard coverage
 
@@ -53,6 +53,12 @@ A successful agent lead grants 100 referral coins in the agent's reward ledger, 
 From the agent’s eligible referral payments, each ₹1 of verified treatment value counts as one treatment point after commission approval. Pending treatment points are shown separately. These points track the agent’s treatment activity. The commission is calculated in rupees, and existing claimable coins from the previous reward program are tracked separately. Refunded payments are excluded from earned treatment points. The agent’s lifetime earned total includes treatment points and reward credits that have not been reversed.
 
 Recording a referral treatment does not add coins to the patient wallet. Historical wallet credits remain in the ledger. The separate audited patient wallet adjustment continues to be available to admins.
+
+### Agent point cycles
+
+The agent Home and Wallet show progress in the current 1,00,000-point cycle. A qualifying credit that reaches the threshold records an automatic reset. If the credit takes the total past the threshold, the remainder carries into the next cycle. The lifetime earned total, referral coins, claim eligibility and commission entries are separate. A qualifying refund reduces net cycle earnings and can increase the points required for the next reset while preserving the completed-cycle history.
+
+In the admin sidebar, open **Agent points**, find an agent, enter a reason, review the current points and confirm. The reset receipt records the administrator, reason and before/after points. The API checks the reviewed balance at confirmation and accepts repeated submissions of the same request only once. `GET /api/v1/admin/rewards/agents/point-cycles` lists agents (with `query`, `offset` and `limit`) and each agent's current cycle. `GET /api/v1/admin/rewards/agents/{id}/point-cycle` returns the current cycle and recent resets. `POST /api/v1/admin/rewards/agents/{id}/point-cycle/reset` accepts `request_id`, `reason`, `expected_current_hundredths` and `expected_version`.
 
 ## Consent boundary
 

@@ -23,3 +23,7 @@ Kezza confirmed that the current earnings rules should remain in place. Patient 
 ## Implementation order
 
 Extend the shared visual tokens and existing onboarding components. Connect role routing to the existing session and patient APIs. Add patient, partner and clinic features on the same API and Alembic chain. Add operations and financial UI after its endpoints have scope checks and verified data. Run the regression suite and export Android and the admin web build after each integrated phase. Record device and staging verification separately from automated checks.
+
+## Welcome screen illustration
+
+The local image is `src/assets/welcome-clinician.jpg`. It was generated with built-in ImageGen and optimized for bundling. The prompt requested a wide 3:1 mobile banner with an Indian woman clinician in a white coat and navy scrubs on the left, a pale mint studio backdrop and restrained aqua waves, inspired by the supplied Kezza welcome-screen reference. The image depicts a fictional clinician and contains no text or logos.

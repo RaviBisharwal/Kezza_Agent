@@ -1,9 +1,7 @@
 import { useState } from 'react';
-import { router, useNavigation } from 'expo-router';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
-import { useMobileControls } from '@/components/PressMotion';
-import { BackBar, Card, PageHeading, Screen } from '@/components/Screen';
+import { Card, PageHeading, Screen } from '@/components/Screen';
 import { CommissionStatusBadge } from '@/components/StatusBadge';
 import { useAppColors, Space, type ThemeColors } from '@/constants/theme';
 import { RewardActivity, RewardsSummary } from '@/features/wallet/RewardsPanel';
@@ -17,8 +15,6 @@ const pointNumber = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 })
 export default function WalletScreen() {
   const colors = useAppColors();
   const styles = createStyles(colors);
-  const mobile = useMobileControls();
-  const navigation = useNavigation();
   const earnings = useAgentEarnings();
   const rewards = useAgentRewards();
   const [ledgerLimit, setLedgerLimit] = useState(LEDGER_PAGE_SIZE);
@@ -37,14 +33,8 @@ export default function WalletScreen() {
     }
   }
 
-  function returnFromWallet() {
-    if ((navigation.getState()?.history?.length ?? 0) > 1) navigation.goBack();
-    else router.replace('/(tabs)');
-  }
-
   return (
     <Screen wide
-      header={mobile ? <BackBar onPress={returnFromWallet} /> : null}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -55,7 +45,7 @@ export default function WalletScreen() {
     >
       <View style={styles.workspace}>
         <View style={styles.pageHeader}>
-          <PageHeading title="Wallet" />
+          <PageHeading title="My Wallet" subtitle="Referral coins, commissions and claims." />
           <Button variant="secondary" loading={refreshing} onPress={() => void refreshWallet()}>Refresh</Button>
         </View>
         <RewardsSummary wallet={rewards} />

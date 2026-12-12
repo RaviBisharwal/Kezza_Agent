@@ -8,6 +8,7 @@ import { AppearanceSettings } from '@/features/profile/AppearanceSettings';
 import { useAgentReferralCode } from '@/features/referrals/hooks';
 import { RewardsSummary } from '@/features/wallet/RewardsPanel';
 import { useAgentRewards } from '@/features/wallet/hooks';
+import { formatIndianPhone } from '@/lib/phone';
 import { useAuthStore } from '@/store/auth-store';
 
 const policies = [
@@ -25,7 +26,8 @@ const policies = [
   },
 ] as const;
 
-export default function ProfileScreen({ onClose }: { onClose?: () => void }) {
+/** The partner profile. `embedded` is the Profile tab, which needs no back bar; otherwise it is the modal opened from the avatar. */
+export default function ProfileScreen({ onClose, embedded = false }: { onClose?: () => void; embedded?: boolean }) {
   const colors = useAppColors();
   const styles = createStyles(colors);
   const user = useAuthStore((state) => state.user);
@@ -50,13 +52,13 @@ export default function ProfileScreen({ onClose }: { onClose?: () => void }) {
   }
 
   const accountRows: { label: string; value: string }[] = [
-    { label: 'Mobile number', value: user?.phone ?? '—' },
+    { label: 'Mobile number', value: user?.phone ? formatIndianPhone(user.phone) : '—' },
     { label: 'Referral code', value: code.data?.agent_code ?? user?.agentCode ?? '—' },
   ];
   if (user?.email) accountRows.push({ label: 'Email address', value: user.email });
 
   return (
-    <Screen header={<BackBar onPress={onClose} label="Overview" />}>
+    <Screen header={embedded ? undefined : <BackBar onPress={onClose} label="Home" />}>
       <PageHeading title="Profile" />
 
       <Card style={styles.accountCard}>
@@ -64,7 +66,7 @@ export default function ProfileScreen({ onClose }: { onClose?: () => void }) {
           <View style={styles.avatar}><Text style={styles.avatarText}>{user?.fullName.slice(0, 1).toUpperCase() ?? 'A'}</Text></View>
           <View style={styles.identityCopy}>
             <Text style={styles.name}>{user?.fullName ?? 'Agent'}</Text>
-            <Text style={styles.identityLabel}>Kezza agent</Text>
+            <Text style={styles.identityLabel}>Referral partner</Text>
           </View>
         </View>
         {accountRows.map((row) => (

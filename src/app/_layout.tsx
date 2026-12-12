@@ -15,7 +15,7 @@ function canOpenRoute(route: string | undefined, role: Role): boolean {
   if (route === 'admin') return role === 'admin';
   if (route === '(patient)') return role === 'patient';
   if (route === 'clinical') return role === 'patient' || role === 'admin';
-  if (route === '(tabs)' || route === 'add-patient' || route === 'profile') return role === 'agent';
+  if (route === '(tabs)' || route === 'add-patient' || route === 'profile' || route === 'partner-qr') return role === 'agent';
   return true;
 }
 
@@ -73,6 +73,7 @@ export default function RootLayout() {
               <Stack.Screen name="admin" />
               <Stack.Screen name="clinical" />
               <Stack.Screen name="add-patient" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="partner-qr" options={{ presentation: 'modal' }} />
               <Stack.Screen name="profile" options={Platform.OS === 'web'
                 ? { presentation: 'transparentModal', animation: 'none', contentStyle: styles.transparent }
                 : { presentation: 'fullScreenModal', animation: 'none' }} />

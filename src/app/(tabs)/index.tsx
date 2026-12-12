@@ -1,114 +1,121 @@
-import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, RefreshControl, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppHeader } from '@/components/AppHeader';
 import { Button, InlineNotice } from '@/components/Button';
-import { useMobileControls } from '@/components/PressMotion';
+import { CoinCard } from '@/components/CoinCard';
+import { Icon } from '@/components/Icon';
+import { ProgressBar } from '@/components/ProgressBar';
+import { QuickActions } from '@/components/QuickActions';
 import { Reveal } from '@/components/Reveal';
 import { Card, Screen } from '@/components/Screen';
+import { Skeleton } from '@/components/Skeleton';
+import { StatTile } from '@/components/StatTile';
 import { StatusBadge } from '@/components/StatusBadge';
-import { useAppColors, Space, type ThemeColors } from '@/constants/theme';
-import { RewardsSummary } from '@/features/wallet/RewardsPanel';
-import { useAgentRewards } from '@/features/wallet/hooks';
+import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { ProfileShortcut } from '@/features/profile/ProfileShortcut';
-import { useAgentReferralCode, useAgentReferrals } from '@/features/referrals/hooks';
-import { formatDate } from '@/lib/format';
+import { useAgentReferrals, usePartnerNetwork } from '@/features/referrals/hooks';
+import { useReferralSharing } from '@/features/referrals/sharing';
+import { useAgentEarnings, useAgentRewards } from '@/features/wallet/hooks';
 import { getErrorMessage } from '@/lib/errors';
+import { formatDate, formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
+
+const count = new Intl.NumberFormat('en-IN');
+const OPEN_STATUSES = new Set(['registered', 'contacted', 'consultation_booked']);
 
 export default function OverviewScreen() {
   const colors = useAppColors();
   const styles = createStyles(colors);
   const { width } = useWindowDimensions();
   const spacious = width >= 760;
-  const mobile = useMobileControls();
   const user = useAuthStore((state) => state.user);
   const referrals = useAgentReferrals();
-  const code = useAgentReferralCode();
+  const earnings = useAgentEarnings();
   const rewards = useAgentRewards();
-  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
-  const [actionError, setActionError] = useState<{ message: string; text: string } | null>(null);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const refreshing = referrals.isRefetching || code.isRefetching || rewards.isRefetching;
+  const network = usePartnerNetwork();
+  const sharing = useReferralSharing();
+  const code = sharing.query;
+  const refreshing = referrals.isRefetching || code.isRefetching || rewards.isRefetching || earnings.isRefetching || network.isRefetching;
   const items = referrals.data ?? [];
-  const converted = items.filter((item) => item.status === 'converted').length;
-  const active = items.filter((item) => ['registered', 'contacted', 'consultation_booked'].includes(item.status)).length;
-  const link = code.data?.referral_link ?? '';
-  const referralCode = code.data?.agent_code ?? '';
-  const copyLinkInstead = Platform.OS === 'web' && typeof globalThis.navigator?.share !== 'function';
-
-  useEffect(() => () => clearTimeout(copyTimer.current), []);
-
-  async function copyReferralText(text: string, kind: 'code' | 'link') {
-    if (!text) return;
-    clearTimeout(copyTimer.current);
-    setCopied(null);
-    setActionError(null);
-    try {
-      if (!await Clipboard.setStringAsync(text)) throw new Error('Clipboard unavailable');
-      setCopied(kind);
-      copyTimer.current = setTimeout(() => setCopied(null), 1800);
-    } catch {
-      setActionError({ message: `Could not copy the ${kind}. Select it to copy manually.`, text });
-    }
-  }
-
-  async function shareLink() {
-    if (!link) return;
-    if (copyLinkInstead) {
-      await copyReferralText(link, 'link');
-      return;
-    }
-    setActionError(null);
-    try {
-      await Share.share({ message: `Join Kezza with my referral link: ${link}` });
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return;
-      setActionError({ message: 'Could not open sharing. Select the link to copy it manually.', text: link });
-    }
-  }
+  const total = code.data?.total_referrals ?? (referrals.data ? items.length : null);
+  const converted = code.data?.converted_count ?? (referrals.data ? items.filter((item) => item.status === 'converted').length : null);
+  const open = referrals.data ? items.filter((item) => OPEN_STATUSES.has(item.status)).length : null;
+  const inr = earnings.data?.earnings_by_currency.INR;
+  const name = user?.fullName.trim() || 'Kezza partner';
 
   function refresh() {
     void referrals.refetch();
     void code.refetch();
     void rewards.refetch();
+    void earnings.refetch();
+    void network.refetch();
   }
 
   return (
-    <ProfileShortcut initial={user?.fullName.slice(0, 1).toUpperCase() ?? 'A'}>
+    <ProfileShortcut initial={name.charAt(0).toUpperCase()}>
       {(profileButton) => (
-        <Screen wide refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.teal} />}>
+        <Screen wide refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />}>
           <View style={styles.workspace}>
-            {/* Cards rise in reading order; on wide screens the two columns cascade side by side. */}
+            <AppHeader action={{ icon: 'bell', label: 'Wallet activity', onPress: () => router.navigate('/wallet') }} />
             <Reveal offset={8}>
-              <View style={[styles.topline, mobile && styles.mobileTopline]}>
-                <View style={styles.toplineCopy}>
-                  <Text accessibilityRole="header" style={styles.greeting}>Overview</Text>
-                  <Text style={styles.subheading}>{user?.fullName.trim() || 'Kezza agent'}</Text>
+              <View style={styles.partner}>
+                {profileButton}
+                <View style={styles.grow}>
+                  <Text accessibilityRole="header" style={styles.hi} numberOfLines={1}>Hi, {name}</Text>
+                  <Text style={styles.muted} numberOfLines={2}>Referral Partner</Text>
+                  {code.data ? <Text style={styles.codeLine} numberOfLines={1}>{code.data.agent_code}</Text> : null}
                 </View>
-                <View style={styles.toplineActions}>
-                  {mobile ? <Button variant="soft" icon="forward" onPress={() => router.navigate('/wallet')}>Wallet</Button> : null}
-                  {profileButton}
-                </View>
+                {earnings.data ? (
+                  <View accessible accessibilityLabel={`Commission tier: ${earnings.data.commission_tier}`} style={styles.tier}>
+                    <Icon name="award" size={14} color={colors.coinInk} />
+                    <Text style={styles.tierText} numberOfLines={1}>{earnings.data.commission_tier}</Text>
+                  </View>
+                ) : null}
               </View>
             </Reveal>
 
             <View style={[styles.dashboard, spacious && styles.dashboardWide]}>
-              <View style={[styles.primaryColumn, spacious && styles.primaryColumnWide]}>
-                <Reveal delay={60}>
-                  <Card style={styles.panel}>
-                    <View style={styles.panelHeader}>
-                      <Text accessibilityRole="header" style={styles.sectionTitle}>Referral activity</Text>
-                      <Button icon={spacious ? undefined : 'add'} onPress={() => router.push('/add-patient')}>Add patient</Button>
-                    </View>
-                    <View style={styles.statsRow}>
-                      <Stat label="Patients added" value={String(code.data?.total_referrals ?? referrals.data?.length ?? '—')} />
-                      <Stat label="Open referrals" value={referrals.data ? String(active) : '—'} divided />
-                      <Stat label="Converted" value={String(code.data?.converted_count ?? (referrals.data ? converted : '—'))} divided />
-                    </View>
-                  </Card>
+              <View style={[styles.column, spacious && styles.primaryColumn]}>
+                <Reveal delay={40} style={styles.group}>
+                  {earnings.isLoading ? (
+                    <Card><View accessible accessibilityRole="progressbar" accessibilityLabel="Loading your commission…" style={styles.group}>
+                      <Skeleton width="40%" height={12} /><Skeleton width="60%" height={26} /><Skeleton width="45%" height={12} />
+                    </View></Card>
+                  ) : null}
+                  {earnings.isError ? <InlineNotice tone="error">{getErrorMessage(earnings.error, 'Could not load your commission.')}</InlineNotice> : null}
+                  {earnings.data ? (
+                    <CoinCard
+                      title="Approved commission"
+                      value={formatMoney(inr?.total_earned_minor_units ?? 0, 'INR')}
+                      caption={`${formatMoney(inr?.pending_minor_units ?? 0, 'INR')} pending approval`}
+                      onPress={() => router.navigate('/wallet')}
+                      actionLabel="Opens your wallet"
+                    />
+                  ) : null}
+                  <View style={styles.row}>
+                    <StatTile icon="coins" tone="gold" label="Referral coins" value={rewards.data ? count.format(rewards.data.referral_points) : '—'} />
+                    <StatTile icon="users" label="Partners recruited" value={network.data ? count.format(network.data.length) : '—'} />
+                  </View>
+                  <View style={styles.row}>
+                    <StatTile compact icon="clipboard" label="Leads" value={total == null ? '—' : count.format(total)} />
+                    <StatTile compact icon="check-circle" tone="green" label="Converted" value={converted == null ? '—' : count.format(converted)} />
+                    <StatTile compact icon="clock" tone="gold" label="Pending" value={open == null ? '—' : count.format(open)} />
+                  </View>
                 </Reveal>
 
+                <Reveal delay={80} style={styles.group}>
+                  <QuickActions actions={[
+                    { key: 'lead', label: 'Add Lead', icon: 'user-plus', onPress: () => router.push('/add-patient') },
+                    { key: 'qr', label: 'My QR Code', icon: 'qr', onPress: () => router.push('/partner-qr') },
+                    { key: 'link', label: sharing.copyInstead ? 'Copy Link' : 'Share Link', icon: 'share-2', onPress: () => void sharing.shareLink(), disabled: !sharing.link },
+                    { key: 'partner', label: 'Add Partner', icon: 'users', onPress: () => void sharing.sharePartnerCode(), disabled: !sharing.partnerCode },
+                  ]} />
+                  {sharing.copied ? <InlineNotice tone="success">{sharing.copied === 'link' ? 'Referral link copied.' : 'Partner code copied. Partners who sign up with it are linked to you.'}</InlineNotice> : null}
+                  {sharing.actionError ? <InlineNotice tone="error">{sharing.actionError.message} <Text selectable>{sharing.actionError.text}</Text></InlineNotice> : null}
+                </Reveal>
+              </View>
+
+              <View style={[styles.column, spacious && styles.secondaryColumn]}>
                 {referrals.isError || code.isError ? (
                   <>
                     <InlineNotice tone="error">{getErrorMessage(referrals.error ?? code.error, 'Could not load your latest referrals.')}</InlineNotice>
@@ -116,64 +123,53 @@ export default function OverviewScreen() {
                   </>
                 ) : null}
 
-                <Reveal delay={120}>
-                  <Card style={styles.panel}>
-                    <View style={styles.panelHeader}>
-                      <Text accessibilityRole="header" style={styles.sectionTitle}>Recent referrals</Text>
-                      {spacious ? (
-                        <Pressable accessibilityRole="button" hitSlop={4} onPress={() => router.push('/patients')} style={({ pressed }) => [styles.panelLink, pressed && styles.rowPressed]}>
-                          <Text style={styles.seeAll}>View all</Text>
-                        </Pressable>
-                      ) : (
-                        <Button variant="soft" icon="forward" onPress={() => router.push('/patients')}>View all</Button>
-                      )}
-                    </View>
-                    {referrals.isLoading ? (
-                      <View style={styles.referralRow}><Text style={styles.muted}>Loading your referral activity…</Text></View>
-                    ) : !referrals.data ? null : items.length === 0 ? (
-                      <View style={styles.referralRow}>
-                        <Text style={styles.emptyTitle}>No referrals yet</Text>
-                        <Text style={styles.muted}>Add a patient or share your referral code to get started.</Text>
+                <Reveal delay={spacious ? 90 : 120}>
+                  <Card>
+                    <View style={styles.progressHead}>
+                      <View style={styles.grow}>
+                        <Text accessibilityRole="header" style={styles.sectionTitle}>Referral Progress</Text>
+                        <Text style={styles.progressFigure}>{converted == null || total == null ? '—' : `${count.format(converted)} / ${count.format(total)}`} <Text style={styles.muted}>leads converted</Text></Text>
                       </View>
-                    ) : (
-                      items.slice(0, 3).map((item, index) => (
-                        <Reveal key={item.id} delay={index * 40} duration={240} offset={6}>
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() => router.push({ pathname: '/(tabs)/patients', params: { referralId: item.id } })}
-                            style={({ pressed }) => [styles.referralRow, pressed && styles.rowPressed]}
-                          >
-                            <View style={styles.referralTop}><Text style={styles.patientName} numberOfLines={1}>{item.patient_name}</Text><StatusBadge status={item.status} /></View>
-                            <Text style={styles.muted}>{item.service_interest || 'No service selected'} · Added {formatDate(item.created_at)}</Text>
-                          </Pressable>
-                        </Reveal>
-                      ))
-                    )}
+                      <View aria-hidden style={styles.trophy}><Icon name="trophy" size={22} color={colors.gold} /></View>
+                    </View>
+                    <ProgressBar value={total ? (converted ?? 0) / total : 0} label="Share of your leads that converted" />
+                    <Text style={styles.muted}>
+                      {total ? `${Math.round(((converted ?? 0) / total) * 100)}% of your leads have converted.` : 'Add your first lead to start tracking conversions.'}
+                    </Text>
                   </Card>
                 </Reveal>
-              </View>
 
-              <View style={[styles.secondaryColumn, spacious && styles.secondaryColumnWide]}>
-                <Reveal delay={spacious ? 90 : 180}>
-                  <RewardsSummary wallet={rewards} compact onOpenWallet={mobile ? undefined : () => router.navigate('/wallet')} />
-                </Reveal>
-
-                <Reveal delay={spacious ? 150 : 240}>
-                  <Card>
-                    <View style={styles.codeHeader}>
-                      <Text accessibilityRole="header" style={styles.sectionTitle}>Referral code</Text>
-                      <Text selectable style={styles.code}>{referralCode || '—'}</Text>
-                    </View>
-                    <View style={styles.actionRow}>
-                      <View style={styles.actionCell}><Button variant="secondary" disabled={!referralCode} onPress={() => void copyReferralText(referralCode, 'code')}>{copied === 'code' ? 'Copied' : 'Copy code'}</Button></View>
-                      <View style={styles.actionCell}><Button variant="secondary" disabled={!link} onPress={shareLink}>{copied === 'link' ? 'Link copied' : copyLinkInstead ? 'Copy link' : 'Share link'}</Button></View>
-                    </View>
-                    {actionError ? (
-                      <View style={styles.actionError}>
-                        <Text style={styles.muted}>{actionError.message}</Text>
-                        <Text selectable style={styles.muted}>{actionError.text}</Text>
+                <Reveal delay={spacious ? 150 : 160} style={styles.group}>
+                  <View style={styles.sectionHeader}>
+                    <Text accessibilityRole="header" style={styles.sectionTitle}>Recent Leads</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel="View all leads" hitSlop={10} onPress={() => router.push('/patients')}>
+                      {({ pressed }) => <Text style={[styles.link, pressed && styles.linkPressed]}>View All</Text>}
+                    </Pressable>
+                  </View>
+                  <Card style={styles.list}>
+                    {referrals.isLoading ? (
+                      <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading your referral activity…" style={[styles.leadRow, styles.group]}>
+                        <Skeleton width="50%" height={14} /><Skeleton width="75%" height={12} />
                       </View>
-                    ) : null}
+                    ) : !referrals.data ? null : items.length === 0 ? (
+                      <View style={styles.leadRow}>
+                        <Text style={styles.emptyTitle}>No leads yet</Text>
+                        <Text style={styles.muted}>Add a lead or share your referral link to get started.</Text>
+                      </View>
+                    ) : items.slice(0, 3).map((item, index) => (
+                      <Pressable
+                        key={item.id}
+                        accessibilityRole="button"
+                        onPress={() => router.push({ pathname: '/(tabs)/patients', params: { referralId: item.id } })}
+                        style={({ pressed }) => [styles.leadRow, styles.leadLayout, index > 0 && styles.divided, pressed && styles.rowPressed]}
+                      >
+                        <View aria-hidden style={styles.leadAvatar}><Text style={styles.leadInitial}>{item.patient_name.trim().charAt(0).toUpperCase()}</Text></View>
+                        <View style={styles.grow}>
+                          <View style={styles.leadTop}><Text style={styles.leadName} numberOfLines={1}>{item.patient_name}</Text><StatusBadge status={item.status} /></View>
+                          <Text style={styles.muted} numberOfLines={1}>{item.service_interest || 'No service selected'} · Added {formatDate(item.created_at)}</Text>
+                        </View>
+                      </Pressable>
+                    ))}
                   </Card>
                 </Reveal>
               </View>
@@ -185,45 +181,39 @@ export default function OverviewScreen() {
   );
 }
 
-function Stat({ label, value, divided = false }: { label: string; value: string; divided?: boolean }) {
-  const colors = useAppColors();
-  const styles = createStyles(colors);
-  return <View style={[styles.stat, divided && styles.statDivider]}><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text></View>;
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    workspace: { width: '100%', maxWidth: 1040, alignSelf: 'center', gap: Space.lg },
+    partner: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+    grow: { flex: 1, minWidth: 0, gap: 2 },
+    hi: { color: colors.ink, fontSize: 20, lineHeight: 25, fontWeight: '800' },
+    muted: { color: colors.inkMuted, fontSize: 13, lineHeight: 18, fontWeight: '400' },
+    codeLine: { color: colors.inkMuted, fontSize: 12, lineHeight: 16, fontWeight: '700', letterSpacing: 0.3 },
+    tier: { flexDirection: 'row', alignItems: 'center', gap: Space.xs, maxWidth: 140, paddingHorizontal: Space.sm + 2, paddingVertical: Space.xs + 1, borderRadius: 999, borderWidth: 1, borderColor: colors.coinRim, backgroundColor: colors.coin },
+    tierText: { color: colors.coinInk, fontSize: 12, fontWeight: '800', flexShrink: 1 },
+    dashboard: { gap: Space.lg },
+    dashboardWide: { flexDirection: 'row', alignItems: 'flex-start' },
+    column: { gap: Space.lg, minWidth: 0 },
+    primaryColumn: { flex: 1 },
+    secondaryColumn: { width: '42%' },
+    group: { gap: Space.sm },
+    row: { flexDirection: 'row', gap: Space.sm },
+    sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space.md },
+    sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+    link: { color: colors.tealDark, fontSize: 13, fontWeight: '700' },
+    linkPressed: { opacity: 0.6 },
+    progressHead: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+    progressFigure: { color: colors.tealDark, fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'] },
+    trophy: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
+    list: { padding: 0, gap: 0, overflow: 'hidden' },
+    leadRow: { paddingHorizontal: Space.lg, paddingVertical: Space.md, gap: Space.xs },
+    leadLayout: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+    divided: { borderTopWidth: 1, borderTopColor: colors.line },
+    rowPressed: { backgroundColor: colors.softTeal },
+    leadAvatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softTeal },
+    leadInitial: { color: colors.tealDark, fontSize: 15, fontWeight: '800' },
+    leadTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space.sm },
+    leadName: { flex: 1, color: colors.ink, fontSize: 15, fontWeight: '700' },
+    emptyTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  });
 }
-
-function createStyles(colors: ThemeColors) { return StyleSheet.create({
-  workspace: { width: '100%', maxWidth: 1040, alignSelf: 'center', gap: Space.lg },
-  dashboard: { gap: Space.lg },
-  dashboardWide: { flexDirection: 'row', alignItems: 'flex-start' },
-  primaryColumn: { gap: Space.lg, minWidth: 0 },
-  primaryColumnWide: { flex: 1 },
-  secondaryColumn: { gap: Space.lg, minWidth: 0 },
-  secondaryColumnWide: { width: '36%' },
-  topline: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Space.md },
-  mobileTopline: { flexWrap: 'wrap' },
-  toplineCopy: { flex: 1, gap: Space.xs },
-  toplineActions: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, marginStart: 'auto' },
-  greeting: { fontSize: 29, lineHeight: 35, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 },
-  subheading: { color: colors.inkMuted, fontSize: 14, lineHeight: 20 },
-  panel: { padding: 0, gap: 0, overflow: 'hidden' },
-  panelHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: Space.sm, paddingHorizontal: Space.lg, paddingVertical: Space.md },
-  panelLink: { paddingVertical: Space.sm, paddingHorizontal: Space.xs },
-  statsRow: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, paddingVertical: Space.md },
-  stat: { flex: 1, minWidth: 0, paddingHorizontal: Space.md, gap: Space.xs },
-  statDivider: { borderLeftWidth: 1, borderColor: colors.line },
-  statValue: { color: colors.ink, fontSize: 25, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  statLabel: { color: colors.inkMuted, fontSize: 12, lineHeight: 16 },
-  codeHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Space.sm },
-  code: { color: colors.tealDark, fontSize: 16, letterSpacing: 0.4, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
-  actionCell: { flex: 1, minWidth: 125 },
-  actionError: { gap: Space.xs },
-  sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
-  seeAll: { color: colors.tealDark, fontSize: 13, fontWeight: '600' },
-  referralRow: { paddingHorizontal: Space.lg, paddingVertical: Space.md, gap: Space.xs, borderTopWidth: 1, borderTopColor: colors.line },
-  rowPressed: { backgroundColor: colors.softTeal },
-  referralTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Space.sm },
-  patientName: { color: colors.ink, fontWeight: '700', fontSize: 15, flex: 1 },
-  muted: { color: colors.inkMuted, fontSize: 13, lineHeight: 19 },
-  emptyTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
-}); }

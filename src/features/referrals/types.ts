@@ -33,3 +33,13 @@ export type CreateLeadPayload = {
 };
 
 export type ReferralBranch = { branch_id: string; name: string; code: string; city: string };
+
+/** A partner who signed up with this partner's code. The API never includes their contact details. */
+export type PartnerNetworkMember = {
+  agent_code: string;
+  full_name: string;
+  status: string;
+  joined_at: string;
+  total_referrals: number;
+  converted_count: number;
+};

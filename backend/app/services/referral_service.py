@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.models.agent import Agent
@@ -21,6 +21,34 @@ class ReferralAlreadyExists(ValueError):
             else "This mobile number is unavailable for referral. Contact the clinic if you need help."
         )
         super().__init__(message)
+
+
+def list_partner_network(sponsor_id: uuid.UUID, db: Session) -> list[dict]:
+    """Partners who signed up with this sponsor's code, newest first, with their lead counts.
+
+    Only direct recruits are listed, and no phone numbers or other contact details.
+    """
+    converted = func.coalesce(func.sum(case((Referral.status == "converted", 1), else_=0)), 0)
+    rows = db.execute(
+        select(Agent.agent_code, User.full_name, Agent.status, Agent.created_at, func.count(Referral.id), converted)
+        .join(User, User.id == Agent.user_id)
+        .outerjoin(Referral, Referral.referring_agent_id == Agent.id)
+        .where(Agent.sponsor_agent_id == sponsor_id)
+        .group_by(Agent.id, Agent.agent_code, User.full_name, Agent.status, Agent.created_at)
+        .order_by(Agent.created_at.desc(), Agent.agent_code)
+        .limit(500)
+    )
+    return [
+        {
+            "agent_code": code,
+            "full_name": name,
+            "status": agent_status,
+            "joined_at": joined_at,
+            "total_referrals": total,
+            "converted_count": int(converted_total),
+        }
+        for code, name, agent_status, joined_at, total, converted_total in rows
+    ]
 
 
 def get_agent_referral_summary(agent_id: uuid.UUID, db: Session) -> dict:

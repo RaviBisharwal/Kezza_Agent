@@ -12,6 +12,7 @@ from app.schemas.referrals import (
     AgentReferralCodeSchema,
     BranchOptionSchema,
     CreatedReferralSchema,
+    PartnerNetworkMemberSchema,
     PatientAttributionSchema,
     ReferralLeadCreateSchema,
     ReferralResponseSchema,
@@ -25,6 +26,7 @@ from app.services.referral_service import (
     get_agent_referral_summary,
     list_active_branches,
     list_agent_referrals,
+    list_partner_network,
 )
 
 router = APIRouter(prefix="/referrals", tags=["Referrals"])
@@ -48,6 +50,17 @@ def get_my_referral_code(
     Step 1: Agent retrieves their unique referral code, shareable link, and stats.
     """
     return get_agent_referral_summary(agent.id, db)
+
+
+@router.get("/network", response_model=list[PartnerNetworkMemberSchema])
+def get_partner_network(
+    agent: Agent = Depends(get_session_agent),
+    db: Session = Depends(get_db),
+):
+    """
+    Partner sees the partners who joined with their code, and how many leads each has added.
+    """
+    return list_partner_network(agent.id, db)
 
 
 @router.get("", response_model=list[ReferralResponseSchema])

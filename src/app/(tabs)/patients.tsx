@@ -3,7 +3,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { FormField } from '@/components/FormField';
-import { useMobileControls } from '@/components/PressMotion';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Radius, useAppColors, Space, type ThemeColors } from '@/constants/theme';
@@ -20,7 +19,6 @@ const filters: { label: string; value: 'all' | ReferralStatus }[] = [
 export default function PatientsScreen() {
   const colors = useAppColors();
   const styles = createStyles(colors);
-  const mobile = useMobileControls();
   const referrals = useAgentReferrals();
   const { referralId } = useLocalSearchParams<{ referralId?: string }>();
   const [search, setSearch] = useState('');
@@ -41,16 +39,15 @@ export default function PatientsScreen() {
     <Screen wide refreshControl={<RefreshControl refreshing={referrals.isRefetching} onRefresh={() => void referrals.refetch()} tintColor={colors.teal} />}>
       <View style={styles.workspace}>
         <View style={styles.pageHeader}>
-          <PageHeading title="Patients" />
+          <PageHeading title="Leads" subtitle="Patients you referred and where each one is." />
           <View style={styles.pageActions}>
-            {mobile ? <Button variant="soft" icon="forward" onPress={() => router.navigate('/wallet')}>Wallet</Button> : null}
             {referralId ? (
               <Button variant="secondary" onPress={() => {
                 setSearch('');
                 setFilter('all');
                 router.setParams({ referralId: '' });
               }}>View all referrals</Button>
-            ) : <Button onPress={() => router.push('/add-patient')}>Add patient</Button>}
+            ) : <Button icon="add" onPress={() => router.push('/add-patient')}>Add Lead</Button>}
           </View>
         </View>
         {referralId ? null : (
@@ -69,9 +66,9 @@ export default function PatientsScreen() {
           </>
         ) : null}
         {referrals.isLoading || (referralId && referrals.isRefetching && filtered.length === 0) ? <Card><Text style={styles.muted}>Loading referral records…</Text></Card> : !referrals.data ? null : filtered.length === 0 && referralId ? (
-          <Card><Text style={styles.emptyTitle}>Referral unavailable</Text><Text style={styles.muted}>Check your Patients list or contact the clinic for help.</Text></Card>
+          <Card><Text style={styles.emptyTitle}>Referral unavailable</Text><Text style={styles.muted}>Check your Leads list or contact the clinic for help.</Text></Card>
         ) : filtered.length === 0 ? (
-          <Card><Text style={styles.emptyTitle}>{(referrals.data ?? []).length ? 'No matching referrals' : 'No patients added yet'}</Text><Text style={styles.muted}>{(referrals.data ?? []).length ? 'Try a different search or status filter.' : 'Add a patient to create your first tracked referral.'}</Text></Card>
+          <Card><Text style={styles.emptyTitle}>{(referrals.data ?? []).length ? 'No matching referrals' : 'No leads added yet'}</Text><Text style={styles.muted}>{(referrals.data ?? []).length ? 'Try a different search or status filter.' : 'Add a lead to create your first tracked referral.'}</Text></Card>
         ) : (
           <Card style={styles.results}>
             <View style={styles.resultsHeader}>

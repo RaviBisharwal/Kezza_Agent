@@ -3,59 +3,9 @@ import { PlatformPressable } from 'expo-router/react-navigation';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon, type IconName } from '@/components/Icon';
 import { PressMotion } from '@/components/PressMotion';
-import { useAppColors } from '@/constants/theme';
-
-function HomeIcon({ color, backgroundColor, size }: { color: ColorValue; backgroundColor: ColorValue; size: number }) {
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'flex-end' }}>
-      <View style={{
-        position: 'absolute', top: 3, width: size * 0.57, height: size * 0.57,
-        borderTopWidth: 1.7, borderLeftWidth: 1.7, borderColor: color,
-        borderTopLeftRadius: 2, transform: [{ rotate: '45deg' }],
-      }} />
-      <View style={{ width: size * 0.66, height: size * 0.5, borderWidth: 1.7, borderTopWidth: 0, borderColor: color, borderBottomLeftRadius: 2, borderBottomRightRadius: 2, backgroundColor }} />
-    </View>
-  );
-}
-
-function PeopleIcon({ color, size }: { color: ColorValue; size: number }) {
-  const s = size * 0.88;
-  const hr = s * 0.13;
-  const bh = s * 0.26;
-  const bw = s * 0.28;
-  return (
-    <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'flex-end', flexDirection: 'row', gap: s * 0.05 }}>
-      <View style={{ alignItems: 'center', marginRight: -(s * 0.09), opacity: 0.55 }}>
-        <View style={{ width: hr * 2, height: hr * 2, borderRadius: hr, borderWidth: 1.5, borderColor: color }} />
-        <View style={{ width: bw * 0.82, height: bh * 0.88, borderWidth: 1.5, borderColor: color, borderTopLeftRadius: 4, borderTopRightRadius: 4, marginTop: 2 }} />
-      </View>
-      <View style={{ alignItems: 'center' }}>
-        <View style={{ width: hr * 2, height: hr * 2, borderRadius: hr, borderWidth: 1.5, borderColor: color }} />
-        <View style={{ width: bw, height: bh, borderWidth: 1.5, borderColor: color, borderTopLeftRadius: 4, borderTopRightRadius: 4, marginTop: 2 }} />
-      </View>
-    </View>
-  );
-}
-
-function WalletIcon({ color, size }: { color: ColorValue; size: number }) {
-  const s = size * 0.88;
-  return (
-    <View style={{ width: s, height: s * 0.74, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{
-        width: s, height: s * 0.66,
-        borderRadius: s * 0.13,
-        borderWidth: s * 0.072,
-        borderColor: color,
-        justifyContent: 'center',
-        alignItems: 'flex-end',
-        paddingRight: s * 0.09,
-      }}>
-        <View style={{ width: s * 0.24, height: s * 0.24, borderRadius: s * 0.12, backgroundColor: color }} />
-      </View>
-    </View>
-  );
-}
+import { Space, useAppColors } from '@/constants/theme';
 
 function TabIcon({ focused, desktop, children }: { focused: boolean; desktop: boolean; children: ReactNode }) {
   const colors = useAppColors();
@@ -64,6 +14,19 @@ function TabIcon({ focused, desktop, children }: { focused: boolean; desktop: bo
       {children}
     </View>
   );
+}
+
+const tabs: { name: string; label: string; icon: IconName }[] = [
+  { name: 'index', label: 'Home', icon: 'home' },
+  { name: 'patients', label: 'Leads', icon: 'clipboard' },
+  { name: 'network', label: 'Network', icon: 'share-2' },
+  { name: 'wallet', label: 'Wallet', icon: 'wallet' },
+  { name: 'account', label: 'Profile', icon: 'user' },
+];
+
+/** Tab tints are theme strings; the fallback only satisfies the wider ColorValue type. */
+function tint(color: ColorValue, fallback: string) {
+  return typeof color === 'string' ? color : fallback;
 }
 
 type TabButtonProps = ComponentProps<typeof PlatformPressable>;
@@ -112,6 +75,7 @@ export default function AgentTabs() {
       backBehavior={desktop ? undefined : 'history'}
       screenOptions={{
         headerShown: false,
+        animation: 'fade',
         tabBarActiveTintColor: colors.tealDark,
         tabBarInactiveTintColor: colors.inkMuted,
         tabBarPosition: desktop ? 'top' : 'bottom',
@@ -124,43 +88,24 @@ export default function AgentTabs() {
         tabBarStyle: [
           { borderColor: colors.line, backgroundColor: colors.surface, elevation: 0 },
           desktop
-            ? { borderBottomWidth: 1, height: 62, paddingHorizontal: (Math.min(width, 1440) - 640) / 2 }
+            ? { borderBottomWidth: 1, height: 62, paddingHorizontal: Math.max(Space.lg, (Math.min(width, 1440) - 900) / 2) }
             : { borderTopWidth: 1, height: mobileHeight },
         ],
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Overview',
-          tabBarAccessibilityLabel: 'Overview',
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon focused={focused} desktop={desktop}><HomeIcon color={color} backgroundColor={focused ? colors.softTeal : colors.surface} size={size * 0.82} /></TabIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="patients"
-        options={{
-          title: 'Patients',
-          tabBarAccessibilityLabel: 'Patients',
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon focused={focused} desktop={desktop}><PeopleIcon color={color} size={size} /></TabIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="wallet"
-        options={{
-          // Hide only the button on mobile: since expo-router 58, `href: null` also makes the route unreachable.
-          ...(!desktop && { tabBarItemStyle: { display: 'none' } }),
-          title: 'Wallet',
-          tabBarAccessibilityLabel: 'Wallet',
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon focused={focused} desktop={desktop}><WalletIcon color={color} size={size} /></TabIcon>
-          ),
-        }}
-      />
+      {tabs.map(({ name, label, icon }) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title: label,
+            tabBarAccessibilityLabel: label,
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon focused={focused} desktop={desktop}><Icon name={icon} size={20} color={tint(color, colors.inkMuted)} /></TabIcon>
+            ),
+          }}
+        />
+      ))}
     </Tabs>
   );
 }

@@ -1,5 +1,5 @@
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -52,6 +52,17 @@ class CreatedReferralSchema(ReferralResponseSchema):
 class AgentReferralCodeSchema(BaseModel):
     agent_code: str
     referral_link: str
+    total_referrals: int
+    converted_count: int
+
+
+class PartnerNetworkMemberSchema(BaseModel):
+    """A partner recruited directly by the signed-in partner. Contact details are never included."""
+
+    agent_code: str
+    full_name: str
+    status: str
+    joined_at: datetime
     total_referrals: int
     converted_count: int
 

@@ -3,12 +3,13 @@ import { isAxiosError } from 'axios';
 import { api } from '@/lib/api';
 import { AppError, getErrorMessage } from '@/lib/errors';
 import { parseReferralDate } from './dates';
-import type { CreateLeadPayload, Referral, ReferralBranch, ReferralCodeInfo } from './types';
+import type { CreateLeadPayload, PartnerNetworkMember, Referral, ReferralBranch, ReferralCodeInfo } from './types';
 
 export const referralKeys = {
   list: ['agent-referrals'] as const,
   code: ['agent-referral-code'] as const,
   branches: ['referral-branches'] as const,
+  network: ['partner-network'] as const,
 };
 
 export class DuplicateReferralError extends AppError {
@@ -47,6 +48,29 @@ export function useAgentReferrals() {
     queryFn: async ({ signal }) => {
       const { data } = await api.get<unknown>('/referrals', { signal });
       if (!Array.isArray(data) || !data.every(isReferral)) throw new AppError('The API returned invalid referral records.');
+      return data;
+    },
+  });
+}
+
+function isPartnerNetworkMember(value: unknown): value is PartnerNetworkMember {
+  if (!value || typeof value !== 'object') return false;
+  const member = value as Partial<PartnerNetworkMember>;
+  return typeof member.agent_code === 'string'
+    && typeof member.full_name === 'string'
+    && typeof member.status === 'string'
+    && typeof member.joined_at === 'string'
+    && Number.isSafeInteger(member.total_referrals)
+    && Number.isSafeInteger(member.converted_count);
+}
+
+/** Partners who joined with the signed-in partner's code. */
+export function usePartnerNetwork() {
+  return useQuery({
+    queryKey: referralKeys.network,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<unknown>('/referrals/network', { signal });
+      if (!Array.isArray(data) || !data.every(isPartnerNetworkMember)) throw new AppError('The API returned an invalid partner network.');
       return data;
     },
   });

@@ -341,6 +341,24 @@ def cmd_reconcile_commissions(*, apply: bool = False) -> None:
         print("Preview only. Run reconcile-commissions --apply to queue the requests.")
 
 
+def cmd_backfill_referral_coins(*, apply: bool = False) -> None:
+    """Preview or grant missing referral bonuses, printing partner codes only."""
+    from app.services.agent_reward_service import backfill_referral_bonuses
+
+    try:
+        with SessionLocal() as db:
+            leads = backfill_referral_bonuses(db, apply=apply)
+    except SQLAlchemyError:
+        raise ValueError("The referral coin back-fill could not complete. Check the database connection and migration status.") from None
+
+    for lead in leads:
+        print(f"{lead['agent_code']}  lead added {lead['lead_added']}  +{lead['coins']} coins")
+    action = "Granted" if apply else "Eligible"
+    print(f"{action}: {len(leads)} lead(s), {sum(lead['coins'] for lead in leads):,} referral coins")
+    if not apply:
+        print("Preview only. Run backfill-referral-coins --apply to grant the coins.")
+
+
 def cmd_record_payment(
     patient_phone: str,
     treatment_name: str,
@@ -428,6 +446,9 @@ def main() -> None:
     p_reconcile = subparsers.add_parser("reconcile-commissions", help="Preview missing approval requests for verified referral treatments")
     p_reconcile.add_argument("--apply", action="store_true", help="Save the requests in the pending approval queue")
 
+    p_backfill = subparsers.add_parser("backfill-referral-coins", help="Preview referral coins missing from leads added before the bonus started")
+    p_backfill.add_argument("--apply", action="store_true", help="Grant the missing referral coins")
+
     # 4. Record payment (triggers automatic commission calculation)
     p_pay = subparsers.add_parser("record-payment", help="Record patient payment & auto-calculate commission")
     p_pay.add_argument("--patient-phone", required=True, help="Patient mobile (+91...)")
@@ -468,6 +489,8 @@ def main() -> None:
             cmd_approve(args.id, args.all, args.admin_phone, args.yes)
         elif args.command == "reconcile-commissions":
             cmd_reconcile_commissions(apply=args.apply)
+        elif args.command == "backfill-referral-coins":
+            cmd_backfill_referral_coins(apply=args.apply)
         elif args.command == "record-payment":
             cmd_record_payment(args.patient_phone, args.treatment, args.amount, args.reference)
         elif args.phone or args.email:

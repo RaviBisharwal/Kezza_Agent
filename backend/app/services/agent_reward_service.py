@@ -59,6 +59,42 @@ def add_referral_bonus(referral: Referral, db: Session) -> int:
     return credit.amount_hundredths // 100
 
 
+BACKFILL_REASON = "Back-filled: lead added before referral coins started"
+
+
+def backfill_referral_bonuses(db: Session, *, apply: bool = False) -> list[dict]:
+    """List leads that never received the referral bonus and, with apply, grant it once each.
+
+    Self-referrals (a partner's own number) and leads from inactive partners are left out.
+    """
+    partner_user = aliased(User)
+    has_bonus = select(AgentRewardCredit.id).where(AgentRewardCredit.referral_id == Referral.id).exists()
+    rows = db.execute(
+        select(Referral, Agent.agent_code)
+        .join(Agent, Agent.id == Referral.referring_agent_id)
+        .join(partner_user, partner_user.id == Agent.user_id)
+        .where(~has_bonus, Agent.status == "active", Referral.patient_phone_e164 != partner_user.phone_e164)
+        .order_by(Referral.created_at, Referral.id)
+    ).all()
+    now = datetime.now(timezone.utc)
+    leads = []
+    try:
+        for referral, agent_code in rows:
+            leads.append({"referral_id": str(referral.id), "agent_code": agent_code,
+                          "lead_added": referral.created_at.date().isoformat(), "coins": 100})
+            if apply:
+                credit = _add_credit(db, referral.referring_agent_id, "referral", 100 * 100, now,
+                                     referral_id=referral.id, reason=BACKFILL_REASON)
+                db.flush()
+                record_domain_event(db, "agent_reward.backfilled", "agent_reward_credit", credit.id, actor_kind="operator")
+        if apply:
+            db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ValueError("A referral bonus was granted while the back-fill ran. Run the preview again.") from None
+    return leads
+
+
 def add_treatment_review(referral: Referral, payment: Payment, now: datetime, db: Session) -> None:
     db.add(AgentTreatmentReview(
         id=payment.id, agent_id=referral.referring_agent_id, referral_id=referral.id,

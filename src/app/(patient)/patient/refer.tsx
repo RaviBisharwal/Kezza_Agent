@@ -66,9 +66,9 @@ export default function PatientReferralScreen() {
           <Button icon="forward" onPress={() => void chooseApp('agent')}>Open partner app</Button>
         </Card>
       ) : null}
-      {invitation.isLoading ? <PatientLoading label="Loading invitations…" /> : null}
-      {invitation.isError ? <PatientError error={invitation.error} onRetry={() => void invitation.refetch()} /> : null}
-      {invitation.data ? (
+      {!isPartner && invitation.isLoading ? <PatientLoading label="Loading invitations…" /> : null}
+      {!isPartner && invitation.isError ? <PatientError error={invitation.error} onRetry={() => void invitation.refetch()} /> : null}
+      {!isPartner && invitation.data ? (
         <Card>
           <View style={styles.head}>
             <View aria-hidden style={styles.headIcon}><Icon name="gift" size={24} color={colors.tealDark} /></View>

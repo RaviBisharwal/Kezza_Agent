@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   dateCopy: { flexGrow: 1, gap: 3 },
   label: { fontSize: 13, fontWeight: '600' },
   note: { fontSize: 12, lineHeight: 17 },
-  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, padding: 3, borderWidth: 1, borderRadius: 7 },
+  presets: { flexDirection: 'row', flexWrap: 'wrap', maxWidth: '100%', gap: 2, padding: 3, borderWidth: 1, borderRadius: 7 },
   preset: { minHeight: 38, borderRadius: 5, paddingHorizontal: 10, justifyContent: 'center', borderWidth: 1 },
   presetLabel: { fontSize: 12, fontWeight: '600' },
   pressed: { opacity: 0.72 },

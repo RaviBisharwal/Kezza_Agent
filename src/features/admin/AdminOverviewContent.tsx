@@ -70,7 +70,7 @@ function KeyMetrics({ data }: { data: AdminOverview }) {
           !wide && index > 1 && styles.metricHorizontalRule,
         ]}>
           <Text style={[styles.metricLabel, { color: colors.inkMuted }]}>{metric.label}</Text>
-          <Text style={[styles.metricValue, { color: colors.ink }]}>{metric.value}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.metricValue, !wide && styles.metricValueCompact, { color: colors.ink }]}>{metric.value}</Text>
           {metric.caption ? <Text style={[styles.caption, { color: colors.inkMuted }]}>{metric.caption}</Text> : null}
         </View>
       ))}
@@ -202,6 +202,8 @@ const styles = StyleSheet.create({
   metricHorizontalRule: { borderTopWidth: 1 },
   metricLabel: { fontSize: 13, fontWeight: '600' },
   metricValue: { fontSize: 29, lineHeight: 36, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.7 },
+  // Two tiles share a phone-width row, so a 10-character amount such as ₹14,500.00 needs a smaller figure to stay on one line.
+  metricValueCompact: { fontSize: 24, lineHeight: 30, letterSpacing: -0.5 },
   caption: { fontSize: 12, lineHeight: 17 },
   chartPanel: { flexGrow: 2, flexShrink: 1, flexBasis: 440 },
   queuePanel: { flexGrow: 1, flexShrink: 1, flexBasis: 245 },

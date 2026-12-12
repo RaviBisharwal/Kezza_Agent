@@ -438,7 +438,7 @@ export function AdminCommissions({ active }: { active: boolean }) {
       ) : null}
       {active && batchReview ? (
         <FinanceReview
-          title={`Approve these ${formatCount(batchReview.length)} ${batchReview.length === 1 ? 'commission' : 'commissions'}?`}
+          title={batchReview.length === 1 ? 'Approve 1 commission?' : `Approve these ${formatCount(batchReview.length)} commissions?`}
           note="Only the commissions you reviewed are approved, at the amounts shown. Any that changed or were handled elsewhere in the meantime are left alone. Approved commissions move to the agents’ balances and await payout."
           confirmLabel={`Approve ${formatCount(batchReview.length)}`}
           disabled={queue.isError || batchReview.length === 0}

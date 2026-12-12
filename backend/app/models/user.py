@@ -6,6 +6,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.base import Base
 
+# Accounts that may own a patient wallet: patients, and referral partners who are also patients.
+WALLET_ROLES = ("patient", "agent")
+
 
 class User(Base):
     __tablename__ = "users"

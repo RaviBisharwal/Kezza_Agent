@@ -1,17 +1,22 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import case, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.agent import Agent
 from app.models.branch import Branch
 from app.models.patient import Patient
 from app.models.points import PointsLedger
-from app.services.access_control import get_session_patient
+from app.models.user import User
+from app.schemas.auth import UserProfileSchema
+from app.services.access_control import get_session_agent, get_session_patient
+from app.services.auth_service import build_user_profile
 from app.services.patient_invitation import create_patient_invitation, invitation_summary
-from app.services.payment_service import INR_POLICY_VERSION, POINTS_PER_RUPEE_OF_TREATMENT_CREDIT
+from app.services.payment_service import INR_POLICY_VERSION, POINTS_PER_RUPEE_OF_TREATMENT_CREDIT, ensure_patient_wallet
 from app.services.wallet_service import _ledger_timestamp
 
 router = APIRouter(prefix="/patients", tags=["Patients"])
@@ -54,7 +59,32 @@ def issue_patient_invitation(
     patient: Patient = Depends(get_session_patient),
     db: Session = Depends(get_db),
 ) -> dict:
+    # Partners refer people with their partner link, so their referrals and commission are tracked.
+    if db.scalar(select(User.role).where(User.id == patient.user_id)) != "patient":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Referral partners invite people with their partner link.",
+        )
     return create_patient_invitation(db, patient.id)
+
+
+@router.post("/me/wallet", response_model=UserProfileSchema)
+def open_partner_patient_wallet(
+    agent: Agent = Depends(get_session_agent),
+    db: Session = Depends(get_db),
+) -> UserProfileSchema:
+    """A referral partner opens a patient wallet on their own account, to use Kezza as a patient too."""
+    user = db.get(User, agent.user_id)
+    try:
+        ensure_patient_wallet(user, db, actor_kind="agent", actor_user_id=user.id)
+        db.commit()
+    except IntegrityError:
+        # A concurrent request opened the wallet first.
+        db.rollback()
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return UserProfileSchema(**build_user_profile(user, db))
 
 
 @router.get("/me/dashboard", response_model=PatientDashboard)

@@ -13,7 +13,7 @@ from app.models.payment import Payment
 from app.models.points import PointsLedger
 from app.models.branch import Branch
 from app.models.referral import Referral
-from app.models.user import User
+from app.models.user import WALLET_ROLES, User
 from app.schemas.admin import COMMISSION_BATCH_LIMIT
 from app.services.agent_reward_service import check_admin
 from app.services.domain_audit import record_domain_event
@@ -115,14 +115,18 @@ def get_admin_overview(
 
 def list_admin_referrals(db: Session) -> list[dict]:
     rows = db.execute(
-        select(Referral, Agent.agent_code, User.full_name, Branch.name)
+        select(Referral, Agent.agent_code, User.full_name, Branch.name, User.phone_e164)
         .join(Agent, Agent.id == Referral.referring_agent_id)
         .join(User, User.id == Agent.user_id)
         .outerjoin(Branch, Branch.id == Referral.preferred_branch_id)
         .order_by(Referral.created_at.desc(), Referral.id.desc())
         .limit(200)
     ).all()
-    treatments = get_referral_treatments([ref.id for ref, _, _, _ in rows], db)
+    treatments = get_referral_treatments([ref.id for ref, *_ in rows], db)
+    phones = {ref.patient_phone_e164 for ref, *_ in rows}
+    partner_phones = set(db.scalars(
+        select(User.phone_e164).where(User.phone_e164.in_(phones), User.role == "agent")
+    )) if phones else set()
     return [{
         "referral_id": str(ref.id), "patient_name": ref.patient_name,
         "patient_phone_e164": ref.patient_phone_e164, "status": ref.status,
@@ -133,7 +137,10 @@ def list_admin_referrals(db: Session) -> list[dict]:
         "visit_date": ref.visit_date.isoformat() if ref.visit_date else None,
         "treatment": treatments.get(ref.id),
         "created_at": ref.created_at.isoformat() if ref.created_at else "",
-    } for ref, code, agent_name, branch_name in rows]
+        # The referring partner's own number: the treatment goes to their patient wallet without commission.
+        "self_referral": ref.patient_phone_e164 == partner_phone,
+        "patient_is_partner": ref.patient_phone_e164 in partner_phones,
+    } for ref, code, agent_name, branch_name, partner_phone in rows]
 
 
 def create_branch(code: str, name: str, city: str, db: Session, *, admin_user_id: uuid.UUID) -> dict:
@@ -358,14 +365,17 @@ def search_patients(query: str, db: Session) -> list[dict]:
 
     fields = [activity.c.treatment_count, activity.c.latest_treatment_at, activity.c.paid_minor_units, activity.c.pending_coins]
     registered = (
-        select(Patient.id.label("patient_id"), Referral.id.label("referral_id"), User.full_name, User.phone_e164, *fields)
+        select(Patient.id.label("patient_id"), Referral.id.label("referral_id"), User.full_name, User.phone_e164, *fields,
+               Agent.agent_code.label("agent_code"), Patient.created_at.label("joined_at"))
         .join(User, User.id == Patient.user_id)
+        .outerjoin(Agent, Agent.user_id == User.id)
         .outerjoin(Referral, Referral.patient_user_id == Patient.user_id)
         .outerjoin(activity, activity.c.patient_id == Patient.id)
-        .where(User.role == "patient", User.is_active.is_(True))
+        .where(User.role.in_(WALLET_ROLES), User.is_active.is_(True))
     )
     pending = (
-        select(null().label("patient_id"), Referral.id, Referral.patient_name, Referral.patient_phone_e164, *fields)
+        select(null().label("patient_id"), Referral.id, Referral.patient_name, Referral.patient_phone_e164, *fields,
+               null().label("agent_code"), Referral.created_at.label("joined_at"))
         .join(activity, activity.c.pending_referral_id == Referral.id)
         .where(Referral.patient_user_id.is_(None))
     )
@@ -377,12 +387,10 @@ def search_patients(query: str, db: Session) -> list[dict]:
                                          User.phone_e164.contains(phone_term, autoescape=True)))
         pending = pending.where(or_(Referral.patient_name.icontains(term, autoescape=True),
                                      Referral.patient_phone_e164.contains(phone_term, autoescape=True)))
-    else:
-        registered = registered.where(activity.c.treatment_count.is_not(None))
 
     people = registered.union_all(pending).subquery()
     rows = db.execute(select(people).order_by(
-        people.c.latest_treatment_at.desc().nulls_last(), people.c.full_name,
+        people.c.latest_treatment_at.desc().nulls_last(), people.c.joined_at.desc().nulls_last(), people.c.full_name,
         people.c.patient_id, people.c.referral_id,
     ).limit(50)).all()
 
@@ -407,6 +415,7 @@ def search_patients(query: str, db: Session) -> list[dict]:
         "pending_treatment_coins": int(row.pending_coins or 0),
         "treatment_count": int(row.treatment_count or 0),
         "wallet_status": "active" if row.patient_id else "pending_signup",
+        "agent_code": row.agent_code,
         "latest_treatment_at": _utc_timestamp(row.latest_treatment_at) if row.latest_treatment_at else None,
     } for row in rows]
 
@@ -423,7 +432,7 @@ def list_patient_treatments(db: Session, *, patient_id: uuid.UUID | None, referr
 
     if patient_id is not None:
         active_wallet = db.scalar(select(Patient.id).join(User, User.id == Patient.user_id)
-                                  .where(Patient.id == patient_id, User.role == "patient", User.is_active.is_(True)))
+                                  .where(Patient.id == patient_id, User.role.in_(WALLET_ROLES), User.is_active.is_(True)))
         if active_wallet is None:
             raise LookupError("Patient wallet not found.")
         owner = Payment.patient_id == patient_id
@@ -669,7 +678,7 @@ def grant_patient_points(
     patient = db.scalar(
         select(Patient)
         .join(User, User.id == Patient.user_id)
-        .where(Patient.id == patient_id, User.role == "patient", User.is_active.is_(True))
+        .where(Patient.id == patient_id, User.role.in_(WALLET_ROLES), User.is_active.is_(True))
         .with_for_update(of=Patient)
     )
     if not patient:

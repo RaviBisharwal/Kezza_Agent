@@ -16,7 +16,7 @@ from app.models.payment import MAX_PAYMENT_MINOR_UNITS, Payment
 from app.models.points import PointsLedger
 from app.models.referral import Referral
 from app.models.treatment_payment_correction import TreatmentPaymentCorrection
-from app.models.user import User
+from app.models.user import WALLET_ROLES, User
 from app.services.agent_reward_service import check_admin, reverse_treatment_rewards
 from app.services.domain_audit import record_domain_event
 from app.services.referral_lock import lock_referral_phone
@@ -107,7 +107,18 @@ def calculate_commission_minor_units(amount_minor_units: int, rate_percent: Deci
     return int((Decimal(amount_minor_units) * rate_percent / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
+def is_self_referral(referral: Referral, db: Session) -> bool:
+    """True when a partner referred their own mobile number."""
+    partner_phone = db.scalar(
+        select(User.phone_e164).join(Agent, Agent.user_id == User.id).where(Agent.id == referral.referring_agent_id)
+    )
+    return partner_phone is not None and partner_phone == referral.patient_phone_e164
+
+
 def _referral_commission(payment: Payment, referral: Referral, db: Session) -> CommissionLedger | None:
+    # A partner earns no commission on a treatment for their own number.
+    if is_self_referral(referral, db):
+        return None
     tier_name, tier_percent, eligible_agents = _commission_tier(referral.referring_agent_id, db)
     amount = calculate_commission_minor_units(payment.amount_minor_units, tier_percent)
     if not amount:
@@ -176,11 +187,11 @@ def process_treatment_payment(
 
     try:
         patient_phone = db.scalar(select(User.phone_e164).join(Patient, Patient.user_id == User.id)
-                                  .where(Patient.id == patient_id, User.role == "patient"))
+                                  .where(Patient.id == patient_id, User.role.in_(WALLET_ROLES)))
         if patient_phone:
             lock_referral_phone(db, patient_phone)
         patient = db.scalar(select(Patient).join(User, User.id == Patient.user_id)
-                            .where(Patient.id == patient_id, User.role == "patient").with_for_update(of=Patient))
+                            .where(Patient.id == patient_id, User.role.in_(WALLET_ROLES)).with_for_update(of=Patient))
         if not patient:
             raise ValueError("Patient not found")
 
@@ -389,6 +400,44 @@ def attach_referral_treatments(referral: Referral, patient: Patient, db: Session
         payment.patient_id = patient.id
 
 
+def ensure_patient_wallet(
+    user: User,
+    db: Session,
+    *,
+    actor_kind: Literal["admin", "agent"],
+    actor_user_id: uuid.UUID,
+    link_referral: bool = True,
+) -> Patient:
+    """Return the account's patient wallet, opening one for a referral partner who is also a patient."""
+    if user.role not in WALLET_ROLES or not user.is_active:
+        raise ValueError("This account cannot hold a patient wallet")
+    lock_referral_phone(db, user.phone_e164)
+    patient = db.scalar(select(Patient).where(Patient.user_id == user.id).with_for_update())
+    if patient is not None:
+        return patient
+
+    # Like patient signup: the earliest lead for this number keeps its attribution, unless it is linked to someone else.
+    referral = None
+    if link_referral:
+        referral = db.scalars(
+            select(Referral)
+            .where(Referral.patient_phone_e164 == user.phone_e164)
+            .order_by(Referral.created_at.asc(), Referral.id.asc())
+            .with_for_update()
+        ).first()
+        if referral is not None and referral.patient_user_id not in (None, user.id):
+            referral = None
+    patient = Patient(user_id=user.id, preferred_branch_id=referral.preferred_branch_id if referral else None)
+    db.add(patient)
+    db.flush()
+    if referral is not None:
+        referral.patient_user_id = user.id
+        attach_referral_treatments(referral, patient, db)
+    record_domain_event(db, "patient_wallet.opened", "patient", patient.id,
+                        actor_kind=actor_kind, actor_user_id=actor_user_id)
+    return patient
+
+
 def record_referral_treatment(
     referral_id: uuid.UUID,
     amount_rupees: Decimal,
@@ -430,11 +479,17 @@ def record_referral_treatment(
     patient_user = db.scalar(select(User).where(User.phone_e164 == phone))
     patient = None
     if patient_user is not None:
-        if patient_user.role != "patient" or not patient_user.is_active:
-            raise ValueError("This mobile number does not belong to an active patient wallet")
+        if patient_user.role not in WALLET_ROLES:
+            raise ValueError("This mobile number belongs to a Kezza staff account, so it can't hold a patient wallet")
+        if not patient_user.is_active:
+            raise ValueError("This mobile number belongs to a deactivated account")
         if referral.patient_user_id not in (None, patient_user.id):
             raise ReferralTreatmentConflict("This mobile number does not match the linked patient")
         patient = db.scalar(select(Patient).where(Patient.user_id == patient_user.id).with_for_update())
+        if patient is None and patient_user.role == "agent":
+            # A referral partner can also be a patient: open their wallet. This referral is linked below.
+            patient = ensure_patient_wallet(patient_user, db, actor_kind="admin", actor_user_id=admin_user_id,
+                                            link_referral=False)
         if patient is None:
             raise ValueError("This mobile number does not have a patient wallet")
         if referral.patient_user_id is None:

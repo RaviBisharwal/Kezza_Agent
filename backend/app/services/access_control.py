@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.agent import Agent
 from app.models.patient import Patient
+from app.models.user import WALLET_ROLES
 from app.services.auth_service import get_current_user
 
 
@@ -23,7 +24,8 @@ def get_session_agent(user: dict = Depends(get_current_user), db: Session = Depe
 
 
 def get_session_patient(user: dict = Depends(get_current_user), db: Session = Depends(get_db)) -> Patient:
-    if user.get("role") == "patient" and user.get("patient_id") is not None:
+    # Patients, and referral partners who also opened a patient wallet, can use the patient app.
+    if user.get("role") in WALLET_ROLES and user.get("patient_id") is not None:
         patient = db.get(Patient, UUID(user["patient_id"]))
         if patient is not None and patient.user_id == UUID(user["id"]):
             return patient

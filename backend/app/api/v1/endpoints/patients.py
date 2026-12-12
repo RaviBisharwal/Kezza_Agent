@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -94,10 +94,12 @@ def get_patient_dashboard(
 ) -> PatientDashboard:
     points = PointsLedger.points
     patient_ledger = (PointsLedger.patient_id == patient.id, PointsLedger.policy_version == INR_POLICY_VERSION)
+    returned = PointsLedger.event_type == "redemption_reversal"
+    # Coins returned from a reversed bill are neither earned nor redeemed: they net out the redemption.
     balance, earned, redeemed, reversed_points = db.execute(select(
         func.coalesce(func.sum(points), 0),
-        func.coalesce(func.sum(case((points > 0, points), else_=0)), 0),
-        func.coalesce(func.sum(case((PointsLedger.event_type == "redemption", -points), else_=0)), 0),
+        func.coalesce(func.sum(case((and_(points > 0, ~returned), points), else_=0)), 0),
+        func.coalesce(func.sum(case((PointsLedger.event_type == "redemption", -points), (returned, -points), else_=0)), 0),
         func.coalesce(func.sum(case((PointsLedger.event_type == "refund_reversal", -points), else_=0)), 0),
     ).where(*patient_ledger)).one()
     recent_entries = db.scalars(

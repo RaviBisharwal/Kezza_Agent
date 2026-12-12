@@ -67,8 +67,11 @@ def get_admin_overview(
         select(func.count()).select_from(Patient).where(*within(Patient))
         .join(User, User.id == Patient.user_id).where(User.is_active.is_(True))
     ) or 0)
-    issued_points = int(db.scalar(select(func.coalesce(func.sum(PointsLedger.points), 0)).where(PointsLedger.policy_version == INR_POLICY_VERSION, PointsLedger.points > 0, *within(PointsLedger))) or 0)
-    redeemed_points = int(db.scalar(select(func.coalesce(func.sum(-PointsLedger.points), 0)).where(PointsLedger.policy_version == INR_POLICY_VERSION, PointsLedger.event_type == "redemption", PointsLedger.points < 0, *within(PointsLedger))) or 0)
+    # Coins returned from a reversed bill are not new coins, and a reversed redemption is not counted as redeemed.
+    issued_points = int(db.scalar(select(func.coalesce(func.sum(PointsLedger.points), 0)).where(PointsLedger.policy_version == INR_POLICY_VERSION, PointsLedger.points > 0, PointsLedger.event_type != "redemption_reversal", *within(PointsLedger))) or 0)
+    returned = aliased(PointsLedger)
+    still_redeemed = ~select(returned.id).where(returned.reversal_of_id == PointsLedger.id).exists()
+    redeemed_points = int(db.scalar(select(func.coalesce(func.sum(-PointsLedger.points), 0)).where(PointsLedger.policy_version == INR_POLICY_VERSION, PointsLedger.event_type == "redemption", PointsLedger.points < 0, still_redeemed, *within(PointsLedger))) or 0)
     available_points = int(db.scalar(select(func.coalesce(func.sum(PointsLedger.points), 0)).where(PointsLedger.policy_version == INR_POLICY_VERSION, *within(PointsLedger))) or 0)
     commission_rows = db.execute(
         select(CommissionLedger.status, Payment.currency, func.count(), func.sum(CommissionLedger.amount_minor_units))

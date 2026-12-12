@@ -11,6 +11,7 @@ from app.models.referral import Referral
 from app.models.referral_sheet_export import ReferralSheetExport
 from app.models.payment import Payment
 from app.models.points import PointsLedger
+from app.models.patient_redemption import PatientRedemption
 from app.models.commission import CommissionTier, CommissionLedger, LegacyCommissionTier
 from app.models.otp import OtpRequest
 from app.models.treatment_payment_correction import TreatmentPaymentCorrection
@@ -36,6 +37,7 @@ __all__ = [
     "ReferralSheetExport",
     "Payment",
     "PointsLedger",
+    "PatientRedemption",
     "CommissionTier",
     "CommissionLedger",
     "LegacyCommissionTier",

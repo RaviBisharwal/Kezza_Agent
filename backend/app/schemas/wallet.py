@@ -12,6 +12,13 @@ class PointsLedgerEntrySchema(BaseModel):
     created_at: str
 
 
+class RedemptionRulesSchema(BaseModel):
+    min_points: int
+    point_step: int
+    max_bill_percent: int
+    points_per_rupee: int
+
+
 class PatientWalletResponseSchema(BaseModel):
     total_points: int
     credit_minor_units: int
@@ -20,6 +27,9 @@ class PatientWalletResponseSchema(BaseModel):
     legacy_zar_credit_minor_units: int
     points_rate_description: str
     ledger: list[PointsLedgerEntrySchema]
+    # Coins the patient can use on a clinic bill now (0 below the minimum), and the rules.
+    redeemable_points: int = 0
+    redemption_rules: RedemptionRulesSchema | None = None
 
 
 class CommissionLedgerEntrySchema(BaseModel):

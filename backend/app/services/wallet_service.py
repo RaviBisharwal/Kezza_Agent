@@ -17,6 +17,7 @@ from app.services.payment_service import (
     _commission_tier,
     _points_balance,
 )
+from app.services.patient_redemption_service import redeemable_points, redemption_rules
 
 
 def _ledger_timestamp(value: datetime | None) -> str | None:
@@ -77,6 +78,8 @@ def get_patient_wallet(patient_id: uuid.UUID, db: Session) -> dict:
         "legacy_zar_credit_minor_units": legacy_zar_credit_minor_units,
         "points_rate_description": "Kezza Coins are credited by the clinic admin. 25 coins = ₹1 treatment credit.",
         "ledger": ledger,
+        "redeemable_points": redeemable_points(total_points),
+        "redemption_rules": redemption_rules(),
     }
 
 

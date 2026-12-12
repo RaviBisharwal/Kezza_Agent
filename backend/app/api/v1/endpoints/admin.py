@@ -2,14 +2,15 @@ import uuid
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.agent_rewards import admin_router as agent_rewards_router
 from app.database import get_db
 from app.schemas.admin import (
     AdminBranchCreateSchema, AdminCommissionApprovalSchema, AdminCommissionBatchApprovalSchema,
-    AdminPointsGrantSchema, AdminReferralBranchSchema, AdminReferralEditSchema,
+    AdminPatientRedemptionSchema, AdminPointsGrantSchema, AdminRedemptionReversalSchema, AdminReferralBranchSchema,
+    AdminReferralEditSchema,
 )
 from app.schemas.payments import AdminReferralTreatmentEditSchema, AdminReferralTreatmentResponseSchema, AdminReferralTreatmentSchema
 from app.schemas.single_line_text import SingleLineText
@@ -30,6 +31,12 @@ from app.services.admin_service import (
     search_patients,
 )
 from app.services.auth_service import get_current_admin
+from app.services.patient_redemption_service import (
+    RedemptionConflict,
+    list_patient_redemptions,
+    redeem_patient_points,
+    reverse_patient_redemption,
+)
 from app.services.payment_service import ReferralTreatmentConflict, correct_referral_treatment, record_referral_treatment
 
 router = APIRouter(prefix="/admin", tags=["Administrator"], dependencies=[Depends(get_current_admin)])
@@ -226,6 +233,64 @@ def grant_patient_points_endpoint(
             else status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
         ) from exc
+
+
+@router.get("/patients/{patient_id}/redemptions")
+def list_patient_redemptions_endpoint(patient_id: uuid.UUID, db: Session = Depends(get_db)):
+    try:
+        return list_patient_redemptions(patient_id, db)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/patients/{patient_id}/redemptions")
+def redeem_patient_points_endpoint(
+    patient_id: uuid.UUID,
+    payload: AdminPatientRedemptionSchema,
+    current_admin: dict = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        return redeem_patient_points(
+            patient_id, payload.points, int(payload.bill_amount_rupees * 100), payload.bill_reference,
+            payload.request_id, uuid.UUID(current_admin["id"]), db,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except RedemptionConflict as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="This redemption overlaps another request. Refresh and try again.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+@router.post("/patients/{patient_id}/redemptions/{redemption_id}/reverse")
+def reverse_patient_redemption_endpoint(
+    patient_id: uuid.UUID,
+    redemption_id: uuid.UUID,
+    payload: AdminRedemptionReversalSchema,
+    current_admin: dict = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        return reverse_patient_redemption(patient_id, redemption_id, payload.reason, uuid.UUID(current_admin["id"]), db)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except RedemptionConflict as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="This redemption changed while you were reviewing it. Refresh and try again.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 @router.post("/referrals/{referral_id}/treatment", response_model=AdminReferralTreatmentResponseSchema)

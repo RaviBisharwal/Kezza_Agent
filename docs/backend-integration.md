@@ -28,6 +28,9 @@ The FastAPI service is included in this project under `backend/`. It runs separa
 | Patient wallets | `GET /api/v1/admin/patients/search?query=...` | Admin: show recent treated patients by default or search by name or phone. Includes verified INR paid and existing wallet balances. |
 | Patient treatment history | `GET /api/v1/admin/patients/treatments` | Admin: pass one `patient_id` or `referral_id` for recent payment and coin activity, including refunds. |
 | Audited points credit | `POST /api/v1/admin/patients/{patient_id}/points` | Super admin only (`403` otherwise): append a positive patient points adjustment with reason and acting admin recorded in the ledger. The body needs a `request_id` UUID; repeating it for the same patient and grant returns the original receipt, and reusing it for a different grant returns `409`. |
+| Coin redemptions | `GET /api/v1/admin/patients/{patient_id}/redemptions` | Admin: the wallet's latest 50 bill redemptions (used or reversed), its balance, the coins usable now and the redemption rules. |
+| Use coins on a bill | `POST /api/v1/admin/patients/{patient_id}/redemptions` | Admin: take `points`, `bill_amount_rupees`, an optional `bill_reference` and a `request_id` UUID. Repeating the request returns the first receipt; reusing its id for a different redemption returns `409`. A rule break returns `422`; a balance that no longer covers the coins returns `409`. |
+| Reverse a redemption | `POST /api/v1/admin/patients/{patient_id}/redemptions/{redemption_id}/reverse` | Admin: return the coins with a `reason` (at least 3 characters). Repeating the same reversal returns its receipt; a second, different reversal returns `409`. |
 | Verify collected payment | `POST /api/v1/payments/verify-collected` | Integration: record a verified payment and referral conversion. Patient coin credits require an admin action. |
 
 Native authenticated requests use a server-issued bearer token stored with SecureStore. Web requests use the API session cookie. Both connect to the same FastAPI service and PostgreSQL database.
@@ -59,6 +62,17 @@ Recording a referral treatment does not add coins to the patient wallet. Histori
 The agent Home and Wallet show progress in the current 1,00,000-point cycle. A qualifying credit that reaches the threshold records an automatic reset. If the credit takes the total past the threshold, the remainder carries into the next cycle. The lifetime earned total, referral coins, claim eligibility and commission entries are separate. A qualifying refund reduces net cycle earnings and can increase the points required for the next reset while preserving the completed-cycle history.
 
 In the admin sidebar, open **Agent points**, find an agent, enter a reason, review the current points and confirm. The reset receipt records the administrator, reason and before/after points. The API checks the reviewed balance at confirmation and accepts repeated submissions of the same request only once. `GET /api/v1/admin/rewards/agents/point-cycles` lists agents (with `query`, `offset` and `limit`) and each agent's current cycle. `GET /api/v1/admin/rewards/agents/{id}/point-cycle` returns the current cycle and recent resets. `POST /api/v1/admin/rewards/agents/{id}/point-cycle/reset` accepts `request_id`, `reason`, `expected_current_hundredths` and `expected_version`.
+
+### Patient coin redemptions
+
+Patients use Kezza Coins at the clinic counter. In **Patient wallets**, an admin finds the patient, enters the bill amount, the coins to use and an optional bill or receipt number, reviews the discount and confirms. The rules are in `app/services/patient_redemption_service.py`, so changing them needs no migration:
+
+- 25 coins are ₹1 off the bill (`POINTS_PER_RUPEE_OF_TREATMENT_CREDIT`).
+- At least 5,000 coins (₹200), in steps of 25, so every discount is in whole rupees.
+- Coins pay at most 50% of one bill.
+- Any active admin can record or reverse a redemption. A reversal needs a reason.
+
+A redemption appends a `redemption` entry to `points_ledger` and a row to `patient_redemptions`; a reversal appends a `redemption_reversal` entry that points at it, so no entry is edited or deleted. Both write a domain audit event. The patient dashboard and the admin overview count only redemptions that still stand, and returned coins are not counted as issued. A refund of a treatment still removes its coins even if some were already used, so a balance can go below zero until new coins arrive.
 
 ## Consent boundary
 

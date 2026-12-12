@@ -1,11 +1,11 @@
 # Kezza patient workspace
 
-Patients sign in with the shared mobile OTP flow. A verified phone can create a patient account, and the signed-in role opens the corresponding workspace. Home shows the patient’s wallet summary and next appointment. Wallet shows existing treatment credit activity and payment history. Visits uses the live doctor directory and consultation slots. Profile shows the signed-in account and offers clinical scheduling to authorized clinic staff.
+Patients sign in with the shared mobile OTP flow. A verified phone can create a patient account, and the signed-in role opens the corresponding workspace. Home shows the patient’s wallet summary and next appointment. Wallet shows existing treatment credit activity and payment history, and how many coins the patient can use on their next clinic bill (from 5,000 coins, up to half of a bill; staff record it at billing). Visits uses the live doctor directory and consultation slots. Profile shows the signed-in account and offers clinical scheduling to authorized clinic staff.
 
 | Patient API | Purpose |
 | --- | --- |
 | `GET /api/v1/patients/me/dashboard` | Read the authenticated patient’s current-policy wallet totals, preferred branch and latest five coin entries. |
-| `GET /api/v1/wallet/patient` | Read the patient’s wallet and existing ledger. |
+| `GET /api/v1/wallet/patient` | Read the patient’s wallet and existing ledger, with `redeemable_points` and `redemption_rules` for clinic bill redemptions. |
 | `GET /api/v1/payments/history` | Read the patient’s payment history. |
 | `GET /api/v1/referrals/patient-attribution` | Read the agent attribution attached to the patient’s own account. |
 | `GET /api/v1/patients/me/invitation` | Read the patient’s invitation code and verified signup count. |

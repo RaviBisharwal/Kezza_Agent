@@ -1,0 +1,128 @@
+import { isAxiosError } from 'axios';
+import { useEffect, useState } from 'react';
+import { Redirect, router } from 'expo-router';
+import { Button, InlineNotice } from '@/components/Button';
+import { AuthLayout } from '@/components/AuthLayout';
+import { goBack } from '@/components/Screen';
+import { FormField } from '@/components/FormField';
+import { useAuthSubmission, useDevelopmentOtp, useRequestOtp, useVerifyOtp } from '@/features/auth/hooks';
+import { clearPhoneVerification, holdRegistrationToken, pendingResendTime, pendingVerificationPhone } from '@/features/auth/registration-proof';
+import { clearPatientInvitation } from '@/features/patient/invitation';
+import { getErrorMessage } from '@/lib/errors';
+import { isIndianE164 } from '@/lib/phone';
+import { sessionHome, useAuthStore } from '@/store/auth-store';
+
+export default function VerifyScreen() {
+  const phone = pendingVerificationPhone();
+  const devCode = useDevelopmentOtp(phone);
+
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [resendAt, setResendAt] = useState(pendingResendTime);
+  const [clock, setClock] = useState(Date.now);
+  const verifyOtp = useVerifyOtp();
+  const requestOtp = useRequestOtp();
+  const submission = useAuthSubmission();
+  const sending = requestOtp.isPending;
+  const remaining = Math.max(0, Math.ceil((resendAt - clock) / 1000));
+  const maskedPhone = `+91 •••••• ${phone.slice(-4)}`;
+
+  useEffect(() => {
+    if (resendAt <= Date.now()) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setClock(now);
+      if (now >= resendAt) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [resendAt]);
+
+  if (!isIndianE164(phone)) return <Redirect href="/(auth)/login" />;
+
+  function startCountdown(seconds: number) {
+    const now = Date.now();
+    setClock(now);
+    setResendAt(now + seconds * 1000);
+  }
+
+  function submit() {
+    setError('');
+    setNotice('');
+    if (!/^\d{6}$/.test(code)) { setError('Enter the six-digit code.'); return; }
+    void submission.run(async () => {
+      try {
+        const result = await verifyOtp.mutateAsync({ phone_e164: phone, otp_code: code });
+
+        if (result.status === 'needs_registration') {
+          if (!result.registration_token) { setError('We could not continue your registration. Request a new code and try again.'); return; }
+          holdRegistrationToken(phone, result.registration_token, result.allowed_registration_roles ?? ['patient', 'agent']);
+          router.replace('/(auth)/register');
+          return;
+        }
+
+        const user = result.user;
+
+        if (!user || user.role === 'admin') {
+          setError('This mobile number could not be signed in. Contact Kezza support.');
+          return;
+        }
+        await useAuthStore.getState().signIn(result.access_token ?? null, user);
+        clearPatientInvitation();
+        clearPhoneVerification();
+        router.replace(sessionHome[user.role]);
+      } catch (caught) {
+        if (isAxiosError(caught) && caught.response?.status === 429) {
+          const delay = Number(caught.response.headers['retry-after'] ?? 0);
+          startCountdown(Number.isFinite(delay) ? delay : 0);
+        }
+        setError(getErrorMessage(caught, 'That code could not be verified.'));
+      }
+      finally { verifyOtp.reset(); }
+    });
+  }
+
+  function resend() {
+    if (remaining) return;
+    setError('');
+    setNotice('');
+    void submission.run(async () => {
+      try {
+        const result = await requestOtp.mutateAsync(phone);
+        startCountdown(result.resend_after_seconds ?? 60);
+        setCode('');
+        setNotice(`A new code has been requested for ${maskedPhone}.`);
+      } catch (caught) {
+        if (isAxiosError(caught) && caught.response?.status === 429) {
+          const delay = Number(caught.response.headers['retry-after']);
+          if (Number.isFinite(delay) && delay > 0) startCountdown(delay);
+        }
+        setError(getErrorMessage(caught, 'We could not send a new code.'));
+      }
+    });
+  }
+
+  return (
+    <AuthLayout title="Verify OTP" description={`Enter the six-digit code sent to ${maskedPhone}.`} backLabel="Sign in">
+      {devCode ? <InlineNotice tone="info">Development verification code {devCode}</InlineNotice> : null}
+      <FormField
+        label="Verification code"
+        value={code}
+        onChangeText={(value) => { setCode(value.replace(/\D/g, '').slice(0, 6)); setError(''); setNotice(''); }}
+        keyboardType="number-pad"
+        segments={6}
+        maxLength={6}
+        autoComplete="sms-otp"
+      />
+      {notice ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
+      {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
+      <Button onPress={submit} icon="forward" loading={submission.pending && !sending} disabled={sending}>Verify OTP</Button>
+      <Button variant="quiet" onPress={resend} loading={sending} disabled={remaining > 0 || (submission.pending && !sending)}>
+        {remaining ? `Resend available in ${remaining}s` : 'Resend OTP'}
+      </Button>
+      <Button variant="quiet" disabled={submission.pending} onPress={() => { clearPhoneVerification(); goBack('/(auth)/login'); }}>
+        Change mobile number
+      </Button>
+    </AuthLayout>
+  );
+}

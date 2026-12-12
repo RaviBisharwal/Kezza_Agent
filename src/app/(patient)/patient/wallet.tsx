@@ -1,0 +1,81 @@
+import { useState } from 'react';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Button } from '@/components/Button';
+import { Card, PageHeading, Screen } from '@/components/Screen';
+import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
+import { usePatientPayments, usePatientWallet } from '@/features/patient/hooks';
+import { formatPoints, PatientActivityList, PatientBalance, PatientError, PatientLoading } from '@/features/patient/PatientUI';
+import { formatDate, formatMoney } from '@/lib/format';
+
+const pageSize = 20;
+
+export default function PatientWalletScreen() {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
+  const wallet = usePatientWallet();
+  const payments = usePatientPayments();
+  const [ledgerLimit, setLedgerLimit] = useState(pageSize);
+  const [paymentLimit, setPaymentLimit] = useState(pageSize);
+  const currentEntries = wallet.data?.ledger.filter((entry) => entry.policy_version === 'inr_v1') ?? [];
+  const historicalEntries = wallet.data?.ledger.filter((entry) => entry.policy_version === 'legacy_zar_v1') ?? [];
+
+  function refresh() {
+    void wallet.refetch();
+    void payments.refetch();
+  }
+
+  return (
+    <Screen refreshControl={
+      <RefreshControl refreshing={wallet.isRefetching || payments.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />
+    }>
+      <PageHeading title="My wallet" />
+      {wallet.isLoading ? <PatientLoading label="Loading your wallet…" /> : null}
+      {wallet.isError ? <PatientError error={wallet.error} onRetry={() => void wallet.refetch()} /> : null}
+      {wallet.data ? (
+        <>
+          <PatientBalance points={wallet.data.total_points} credit={wallet.data.credit_minor_units} currency={wallet.data.currency} />
+          <Card><Text style={styles.text}>{wallet.data.points_rate_description}</Text></Card>
+          <PatientActivityList entries={currentEntries.slice(0, ledgerLimit)} />
+          {historicalEntries.length ? (
+            <>
+              <Card>
+                <Text accessibilityRole="header" style={styles.heading}>Historical wallet</Text>
+                <Text style={styles.text}>{formatPoints(wallet.data.legacy_zar_points)} legacy points · {formatMoney(wallet.data.legacy_zar_credit_minor_units, 'ZAR')}</Text>
+              </Card>
+              <PatientActivityList entries={historicalEntries.slice(0, ledgerLimit)} title="Historical activity" />
+            </>
+          ) : null}
+          {Math.max(currentEntries.length, historicalEntries.length) > ledgerLimit ? (
+            <Button variant="soft" onPress={() => setLedgerLimit((current) => current + pageSize)}>Show more entries</Button>
+          ) : null}
+        </>
+      ) : null}
+      {payments.isError ? <PatientError error={payments.error} onRetry={() => void payments.refetch()} /> : null}
+      {payments.isLoading ? <PatientLoading label="Loading payments…" /> : null}
+      {payments.data ? (
+        <Card>
+          <Text accessibilityRole="header" style={styles.heading}>Treatment payments</Text>
+          {payments.data.length === 0 ? <Text style={styles.text}>No payments recorded.</Text> : payments.data.slice(0, paymentLimit).map((payment) => (
+            <View key={payment.id} style={styles.payment}>
+              <View style={styles.details}>
+                <Text style={styles.heading}>{payment.treatment_name}</Text>
+                <Text style={styles.text}>{formatDate(payment.created_at)} · {payment.status}</Text>
+              </View>
+              <Text style={styles.heading}>{formatMoney(payment.amount_minor_units, payment.currency)}</Text>
+            </View>
+          ))}
+          {payments.data.length > paymentLimit ? <Button variant="soft" onPress={() => setPaymentLimit((current) => current + pageSize)}>Show more payments</Button> : null}
+        </Card>
+      ) : null}
+    </Screen>
+  );
+}
+
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    heading: { color: colors.ink, fontSize: 14, fontWeight: '700' },
+    text: { color: colors.inkMuted, fontSize: 13, lineHeight: 19 },
+    payment: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Space.sm, paddingTop: Space.md, borderTopWidth: 1, borderColor: colors.line },
+    details: { flex: 1, gap: Space.xs },
+  });
+}

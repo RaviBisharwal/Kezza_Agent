@@ -10,6 +10,7 @@ const community = {
   coins: 'hand-coin-outline',
   trophy: 'trophy-outline',
   'shield-check': 'shield-check-outline',
+  rupee: 'currency-inr',
 } as const satisfies Record<string, ComponentProps<typeof MaterialCommunityIcons>['name']>;
 
 type CommunityName = keyof typeof community;

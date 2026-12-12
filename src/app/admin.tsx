@@ -18,7 +18,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DarkColors, Radius, Space, useAppColors } from '@/constants/theme';
+import { Icon, type IconName } from '@/components/Icon';
 import { KezzaBrand } from '@/components/KezzaBrand';
+import { AdminAgentPoints } from '@/features/admin/AdminAgentPoints';
 import { AdminCommissions, AdminWallets } from '@/features/admin/AdminFinancialSections';
 import { ClinicalOperations, useClinicalScope } from '@/features/admin/ClinicalOperations';
 import { AdminOverviewContent } from '@/features/admin/AdminOverviewContent';
@@ -32,18 +34,19 @@ import { queryClient } from '@/lib/query-client';
 import { useAuthStore, type AgentUser } from '@/store/auth-store';
 
 const sections = {
-  overview: { label: 'Dashboard', icon: '⊞', title: 'Admin dashboard', description: 'Clinic referrals, conversions, and verified revenue.' },
-  branches: { label: 'Branches', icon: '▥', title: 'Branch performance', description: 'Referral activity and verified revenue by location.' },
-  referrals: { label: 'Referrals', icon: '↗', title: 'Referral tracking', description: 'Manage referral records, visits, and treatment payments.' },
-  wallets: { label: 'Patient wallets', icon: '▤', title: 'Patient wallets', description: 'Review payment history, Kezza Coin balances, and credits waiting for signup.' },
-  commissions: { label: 'Commissions', icon: '₹', title: 'Commission approvals', description: 'Review treatment payments and approve agent commissions.' },
-  clinical: { label: 'Doctors and appointments', icon: '⊕', title: 'Clinic scheduling', description: 'Manage doctor schedules and patient appointments in your assigned clinics.' },
-} as const;
+  overview: { label: 'Dashboard', icon: 'bar-chart-2', title: 'Admin dashboard', description: 'Clinic referrals, conversions, and verified revenue.' },
+  branches: { label: 'Branches', icon: 'map-pin', title: 'Branch performance', description: 'Referral activity and verified revenue by location.' },
+  referrals: { label: 'Referrals', icon: 'share-2', title: 'Referral tracking', description: 'Manage referral records, visits, and treatment payments.' },
+  wallets: { label: 'Patient wallets', icon: 'wallet', title: 'Patient wallets', description: 'Review payment history, Kezza Coin balances, and credits waiting for signup.' },
+  commissions: { label: 'Commissions', icon: 'rupee', title: 'Commission approvals', description: 'Review treatment payments and approve agent commissions.' },
+  agentPoints: { label: 'Agent points', icon: 'award', title: 'Agent point cycles', description: 'Track each agent’s 1,00,000-point cycle and reset it early when needed.' },
+  clinical: { label: 'Clinic scheduling', icon: 'calendar', title: 'Clinic scheduling', description: 'Manage doctor schedules and patient appointments in your assigned clinics.' },
+} as const satisfies Record<string, { label: string; icon: IconName; title: string; description: string }>;
 
 type Section = keyof typeof sections;
 type AdminOverlay = 'menu' | 'profile' | 'signOut' | 'menuSignOut';
 const analytics: Section[] = ['overview', 'branches'];
-const workflows: Section[] = ['referrals', 'wallets', 'commissions'];
+const workflows: Section[] = ['referrals', 'wallets', 'commissions', 'agentPoints'];
 
 export default function AdminScreen() {
   const colors = useAppColors();
@@ -59,9 +62,9 @@ export default function AdminScreen() {
 
 function AdminWorkspace({ user }: { user: AgentUser }) {
   const colors = useAppColors();
-  const { width } = useWindowDimensions();
-  const desktop = width >= 900;
-  const compactHeader = width < 380;
+  const { width, fontScale } = useWindowDimensions();
+  const desktop = width >= 920;
+  const compactHeader = !desktop && width < 430 * Math.max(1, fontScale);
   const scroll = useRef<ScrollViewInstance>(null);
   const refreshingRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -157,7 +160,9 @@ function AdminWorkspace({ user }: { user: AgentUser }) {
         {desktop ? (
           <View style={[styles.sidebar, { backgroundColor: colors.sidebar }]}>
             <Brand sidebar />
-            <AdminNavigation section={section} onSelect={navigate} clinicalAllowed={clinicalAllowed} />
+            <ScrollView style={styles.sidebarScroll} keyboardShouldPersistTaps="handled">
+              <AdminNavigation section={section} onSelect={navigate} clinicalAllowed={clinicalAllowed} />
+            </ScrollView>
             <AdminSignOutAction onPress={showSignOut} />
           </View>
         ) : null}
@@ -249,6 +254,7 @@ function AdminWorkspace({ user }: { user: AgentUser }) {
             {visited.includes('referrals') ? <View style={section !== 'referrals' && styles.hidden}><AdminReferrals active={section === 'referrals'} /></View> : null}
             {visited.includes('wallets') ? <View style={section !== 'wallets' && styles.hidden}><AdminWallets active={section === 'wallets'} /></View> : null}
             {visited.includes('commissions') ? <View style={section !== 'commissions' && styles.hidden}><AdminCommissions active={section === 'commissions'} /></View> : null}
+            {section === 'agentPoints' ? <AdminAgentPoints onScrollTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} /> : null}
             {section === 'clinical' ? <ClinicalOperations /> : null}
           </ScrollView>
         </View>
@@ -302,7 +308,11 @@ function AdminMenuButton({ expanded, onPress }: { expanded: boolean; onPress: ()
       accessibilityLabel="Open admin menu"
       accessibilityState={{ expanded }}
       onPress={onPress}
-      style={({ pressed }) => [styles.menuButton, { borderColor: colors.inputLine }, pressed && { backgroundColor: colors.subtle }]}
+      style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
+        styles.menuButton,
+        { borderColor: focused ? colors.focus : colors.inputLine },
+        pressed && { backgroundColor: colors.subtle },
+      ]}
     >
       <View aria-hidden style={styles.menuGlyph}>
         <View style={[styles.menuLine, { backgroundColor: colors.ink }]} />
@@ -400,7 +410,9 @@ function AdminSignOutAction({ onPress }: { onPress: () => void }) {
           focused && { borderColor: colors.sidebarActiveInk },
         ]}
       >
-        <Text style={[styles.signOutIcon, { color: colors.sidebarMuted }]} aria-hidden>↪</Text>
+        <View aria-hidden style={styles.signOutIcon}>
+          <Icon name="log-out" size={18} color={colors.sidebarMuted} />
+        </View>
         <Text style={[styles.sideSignOut, { color: colors.sidebarInk }]}>Sign out</Text>
       </Pressable>
     </View>
@@ -440,7 +452,9 @@ function NavItem({ id, selected, onPress }: { id: Section; selected: boolean; on
         pressed && styles.pressed,
       ]}
     >
-      <Text aria-hidden style={[styles.navIcon, { color: selected ? colors.sidebarActiveInk : colors.sidebarMuted }]}>{item.icon}</Text>
+      <View aria-hidden style={styles.navIcon}>
+        <Icon name={item.icon} size={18} color={selected ? colors.sidebarActiveInk : colors.sidebarMuted} />
+      </View>
       <Text style={[styles.navText, selected && styles.selectedText, { color: selected ? colors.sidebarActiveInk : colors.sidebarInk }]}>{item.label}</Text>
     </Pressable>
   );
@@ -450,55 +464,56 @@ const styles = StyleSheet.create({
   startup: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   safe: { flex: 1 },
   layout: { flex: 1, flexDirection: 'row', minHeight: 0 },
-  sidebar: { width: 228, paddingHorizontal: 14, paddingVertical: 20, gap: 30 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
-  sidebarBrand: { paddingHorizontal: 8, paddingVertical: 2 },
-  navigation: { gap: 3, flex: 1 },
-  navGroup: { paddingHorizontal: 10, fontSize: 11, fontWeight: '600', letterSpacing: 0.45, textTransform: 'uppercase', marginBottom: 6 },
-  secondGroup: { marginTop: 15, paddingTop: 19, borderTopWidth: StyleSheet.hairlineWidth },
-  navItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, borderWidth: 1, borderRadius: Radius.control, borderColor: 'transparent' },
-  navIcon: { width: 18, textAlign: 'center', fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  navText: { fontSize: 13, fontWeight: '500' },
+  sidebar: { width: 228, minHeight: 0, flexShrink: 0, paddingHorizontal: 12, paddingVertical: 14, gap: 14 },
+  sidebarScroll: { flex: 1, minHeight: 0 },
+  brand: { flexDirection: 'row', alignItems: 'center', minWidth: 0, flexShrink: 1 },
+  sidebarBrand: { paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
+  navigation: { gap: 3 },
+  navGroup: { paddingHorizontal: 10, fontSize: 11, fontWeight: '600', letterSpacing: 0.45, textTransform: 'uppercase', marginBottom: 4 },
+  secondGroup: { marginTop: 9, paddingTop: 11, borderTopWidth: StyleSheet.hairlineWidth },
+  navItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderRadius: Radius.control, borderColor: 'transparent' },
+  navIcon: { width: 20, alignItems: 'center' },
+  navText: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 18, fontWeight: '500' },
   selectedText: { fontWeight: '700' },
   pressed: { opacity: 0.72 },
-  sidebarFooter: { borderTopWidth: 1, paddingTop: 10 },
+  sidebarFooter: { borderTopWidth: 1, paddingTop: 6, flexShrink: 0 },
   signOut: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: 'transparent' },
-  signOutIcon: { width: 18, textAlign: 'center', fontSize: 16 },
-  sideSignOut: { fontSize: 13, fontWeight: '600' },
+  signOutIcon: { width: 20, alignItems: 'center' },
+  sideSignOut: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   workspace: { flex: 1, minWidth: 0, minHeight: 0 },
-  header: { minHeight: 62, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1 },
-  headerWide: { paddingHorizontal: 32 },
-  headerStart: { flexDirection: 'row', alignItems: 'center', gap: Space.md, flexShrink: 1, minWidth: 0 },
-  crumbs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  header: { minHeight: 56, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1 },
+  headerWide: { minHeight: 60, paddingHorizontal: 24 },
+  headerStart: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, flex: 1, minWidth: 0 },
+  crumbs: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flex: 1, minWidth: 0 },
   crumb: { fontSize: 13, fontWeight: '600' },
-  crumbActive: { fontSize: 13, fontWeight: '600' },
-  account: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, minWidth: 0, flexShrink: 1, paddingHorizontal: 6, borderRadius: 6, borderWidth: 1, borderColor: 'transparent' },
-  accountAvatar: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
+  crumbActive: { minWidth: 0, flexShrink: 1, fontSize: 13, fontWeight: '600' },
+  account: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 0, flexShrink: 1, paddingHorizontal: 4, borderRadius: 6, borderWidth: 1, borderColor: 'transparent' },
+  accountAvatar: { width: 32, height: 32, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
   accountInitial: { fontSize: 12, fontWeight: '700' },
-  accountCopy: { maxWidth: 160, minWidth: 0, flexShrink: 1 },
+  accountCopy: { maxWidth: 144, minWidth: 0, flexShrink: 1 },
   accountName: { fontSize: 13, fontWeight: '600' },
   accountRole: { fontSize: 11 },
   accountChevron: { fontSize: 14, lineHeight: 18, fontWeight: '700' },
-  menuButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.control, borderWidth: 1 },
+  menuButton: { width: 44, height: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.control, borderWidth: 1 },
   menuGlyph: { gap: 4 },
   menuLine: { width: 18, height: 2, borderRadius: 1 },
   closeGlyph: { fontSize: 24, lineHeight: 27 },
-  drawerOverlay: { flex: 1, flexDirection: 'row' },
-  drawer: { width: '86%', maxWidth: 312, zIndex: 1, borderEndWidth: 1, boxShadow: '8px 0 28px rgba(5, 12, 24, 0.18)' },
-  drawerSafe: { flex: 1 },
-  drawerScroll: { flex: 1 },
-  drawerHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Space.lg, paddingVertical: Space.md, borderBottomWidth: 1 },
-  drawerTitle: { fontSize: 18, fontWeight: '700' },
-  drawerContent: { padding: Space.lg },
-  drawerFooter: { paddingHorizontal: Space.lg, paddingBottom: Space.sm },
-  scroll: { flex: 1 },
-  content: { padding: 16, paddingBottom: 32, gap: 16 },
-  contentWide: { padding: 32, paddingBottom: 48 },
-  pageHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 4, marginBottom: 4 },
-  headingCopy: { flexGrow: 1, flexShrink: 1, gap: 5 },
-  heading: { fontSize: 27, lineHeight: 34, letterSpacing: -0.5, fontWeight: '700' },
-  headingWide: { fontSize: 34, lineHeight: 42, letterSpacing: -0.9 },
-  subtitle: { fontSize: 14, lineHeight: 21 },
+  drawerOverlay: { flex: 1, flexDirection: 'row', alignItems: 'flex-start' },
+  drawer: { width: '86%', maxWidth: 284, maxHeight: '100%', minHeight: 0, zIndex: 1, borderEndWidth: 1, borderBottomEndRadius: Radius.panel, overflow: 'hidden', boxShadow: '8px 0 28px rgba(5, 12, 24, 0.18)' },
+  drawerSafe: { flexShrink: 1, minHeight: 0 },
+  drawerScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  drawerHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Space.sm, paddingHorizontal: Space.md, paddingVertical: 6, borderBottomWidth: 1 },
+  drawerTitle: { flexShrink: 1, fontSize: 17, lineHeight: 23, fontWeight: '700' },
+  drawerContent: { paddingHorizontal: Space.md, paddingVertical: Space.sm },
+  drawerFooter: { paddingHorizontal: Space.md, paddingBottom: Space.sm, flexShrink: 0 },
+  scroll: { flex: 1, minHeight: 0 },
+  content: { padding: 14, paddingBottom: 32, gap: 12 },
+  contentWide: { padding: 24, paddingBottom: 40, gap: 16 },
+  pageHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 2 },
+  headingCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, gap: 4 },
+  heading: { fontSize: 25, lineHeight: 32, letterSpacing: -0.5, fontWeight: '700' },
+  headingWide: { fontSize: 31, lineHeight: 39, letterSpacing: -0.7 },
+  subtitle: { fontSize: 14, lineHeight: 20 },
   hidden: { display: 'none' },
   dialogBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 18 },
   dialog: { width: '100%', maxWidth: 420 },

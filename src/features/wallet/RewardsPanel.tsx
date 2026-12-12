@@ -35,13 +35,31 @@ export function RewardsSummary({ wallet, compact = false, onOpenWallet }: {
   const remainingTreatmentCoins = data.treatment_coin_hundredths;
   const hasLegacyTreatmentRewards = remainingTreatmentCoins > 0 || data.approved_treatment_minor_units > 0;
   const fraction = Math.max(0, Math.min(1, data.treatment_coin_hundredths / data.threshold_coin_hundredths));
+  const cycle = data.point_cycle;
+  const progress = cycle ? cycle.current_hundredths / cycle.threshold_hundredths : 0;
+  const toComplete = cycle ? cycle.remaining_hundredths ?? cycle.threshold_hundredths - cycle.current_hundredths : 0;
+  // A refund after a completed cycle is earned back before the next cycle completes.
+  const owed = cycle ? toComplete - (cycle.threshold_hundredths - cycle.current_hundredths) : 0;
   return (
     <Card style={styles.summaryCard}>
-      <View style={[styles.total, !compact && styles.walletTotal]}>
-        <Text accessibilityRole="header" style={[styles.heading, !compact && styles.walletHeading]}>Total earned points</Text>
-        <Text style={[styles.totalBalance, !compact && styles.walletBalance]}>{data.total_earned_points == null ? '—' : coinNumber.format(data.total_earned_points)}</Text>
+      <View style={[styles.total, styles.walletTotal]}>
+        <Text accessibilityRole="header" style={[styles.heading, styles.walletHeading]}>{cycle ? 'Current cycle points' : 'Total earned points'}</Text>
+        <Text style={[styles.totalBalance, styles.walletBalance, compact && styles.compactBalance]}>
+          {cycle ? amount(cycle.current_hundredths) : data.total_earned_points == null ? '—' : coinNumber.format(data.total_earned_points)}
+          {cycle ? <Text style={styles.walletOf}> of {amount(cycle.threshold_hundredths)}</Text> : null}
+        </Text>
+        {cycle ? <>
+          <ProgressBar value={progress} label={`${amount(cycle.current_hundredths)} of ${amount(cycle.threshold_hundredths)} cycle points`} onDark />
+          <Text style={styles.walletHeading}>{amount(toComplete)} points to complete this cycle</Text>
+          {owed > 0 ? <Text style={styles.walletHeading}>Includes {amount(owed)} points refunded after your last completed cycle.</Text> : null}
+        </> : null}
       </View>
       <View style={styles.summaryBody}>
+        {cycle ? (
+          <Text style={styles.muted}>
+            Lifetime earned {amount(cycle.lifetime_hundredths)} · {coinNumber.format(cycle.completed_cycles)} {cycle.completed_cycles === 1 ? 'cycle' : 'cycles'} completed
+          </Text>
+        ) : null}
         <View style={styles.columns}>
           <View style={styles.metric}>
             <Text style={styles.balance}>{coinNumber.format(data.referral_points)}</Text>
@@ -157,10 +175,12 @@ export function RewardActivity({ data }: { data: AgentRewards }) {
 function makeStyles(colors: ThemeColors) { return StyleSheet.create({
   summaryCard: { padding: 0, gap: 0, overflow: 'hidden' },
   total: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Space.sm, paddingHorizontal: Space.lg, paddingVertical: Space.md, borderBottomWidth: 1, borderColor: colors.line, backgroundColor: colors.subtle },
-  walletTotal: { flexDirection: 'column', alignItems: 'flex-start', paddingVertical: Space.xl, backgroundColor: colors.sidebar, borderBottomWidth: 0 },
+  walletTotal: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start', paddingVertical: Space.xl, backgroundColor: colors.sidebar, borderBottomWidth: 0 },
   walletHeading: { color: colors.sidebarMuted, fontSize: 14 },
   totalBalance: { fontSize: 23, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
   walletBalance: { color: colors.sidebarInk, fontSize: 38, lineHeight: 44 },
+  compactBalance: { fontSize: 32, lineHeight: 36 },
+  walletOf: { color: colors.sidebarMuted, fontSize: 16, fontWeight: '600' },
   summaryBody: { padding: Space.lg, gap: Space.md },
   summaryAction: { alignSelf: 'flex-start' },
   columns: { flexDirection: 'row', gap: Space.lg, flexWrap: 'wrap' },

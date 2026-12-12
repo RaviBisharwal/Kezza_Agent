@@ -63,7 +63,7 @@ export default function OverviewScreen() {
               <View style={styles.partner}>
                 {profileButton}
                 <View style={styles.grow}>
-                  <Text accessibilityRole="header" style={styles.hi} numberOfLines={1}>Hi, {name}</Text>
+                  <Text accessibilityRole="header" style={styles.hi} numberOfLines={2}>Hi, {name}</Text>
                   <Text style={styles.muted} numberOfLines={2}>Referral Partner</Text>
                   {code.data ? <Text style={styles.codeLine} numberOfLines={1}>{code.data.agent_code}</Text> : null}
                 </View>
@@ -95,7 +95,10 @@ export default function OverviewScreen() {
                     />
                   ) : null}
                   <View style={styles.row}>
-                    <StatTile icon="coins" tone="gold" label="Total points" value={rewards.data?.total_earned_points == null ? '—' : points.format(rewards.data.total_earned_points)} />
+                    <StatTile icon="coins" tone="gold" label={rewards.data?.point_cycle ? 'Cycle points' : 'Total points'} value={
+                      rewards.data?.point_cycle ? points.format(rewards.data.point_cycle.current_hundredths / 100)
+                        : rewards.data?.total_earned_points == null ? '—' : points.format(rewards.data.total_earned_points)
+                    } />
                     <StatTile icon="users" label="Partners recruited" value={network.data ? count.format(network.data.length) : '—'} />
                   </View>
                   <View style={styles.row}>

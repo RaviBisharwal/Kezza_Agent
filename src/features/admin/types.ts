@@ -1,3 +1,5 @@
+import type { PointCycle } from '@/features/wallet/types';
+
 export type PendingCommission = {
   commission_id: string;
   agent_name: string;
@@ -85,6 +87,28 @@ export type ReferralRecordChanges = {
 };
 
 export type AdminAgent = { agent_id: string; agent_code: string; status: string; full_name: string };
+
+export type AgentPointCycleRow = AdminAgent & { point_cycle: PointCycle };
+
+export type PointResetRecord = {
+  id: string;
+  kind: 'admin' | 'automatic';
+  before_hundredths: number;
+  after_hundredths: number;
+  completed_cycles: number;
+  reason: string | null;
+  actor_name: string | null;
+  created_at: string;
+};
+
+export type AgentPointCycleDetail = PointCycle & { history: PointResetRecord[] };
+
+export type PointResetRequest = {
+  request_id: string;
+  reason: string;
+  expected_current_hundredths: number;
+  expected_version: number;
+};
 
 export type BranchFinancial = {
   branch_id: string; code: string; name: string; city: string; is_active: boolean;

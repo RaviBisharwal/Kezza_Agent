@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 import { api } from '@/lib/api';
 import { AppError } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth-store';
-import type { AgentEarnings, AgentRewards, CommissionEntry, CurrencyTotals, RewardClaim } from './types';
+import type { AgentEarnings, AgentRewards, CommissionEntry, CurrencyTotals, PointCycle, RewardClaim } from './types';
 
 const EARNINGS_REFRESH_INTERVAL_MS = 5_000;
 
@@ -86,6 +86,16 @@ function hasAmounts(value: Record<string, unknown>, names: readonly string[]) {
   return names.every((name) => Number.isSafeInteger(value[name]));
 }
 
+/** A 1,00,000-point cycle as the API reports it, in hundredths of a point. */
+export function isPointCycle(value: unknown): value is PointCycle {
+  return isRecord(value)
+    && hasAmounts(value, ['current_hundredths', 'threshold_hundredths', 'lifetime_hundredths', 'completed_cycles', 'version'])
+    && (value.remaining_hundredths === undefined || Number.isSafeInteger(value.remaining_hundredths))
+    && Number(value.threshold_hundredths) > 0
+    && Number(value.current_hundredths) >= 0
+    && Number(value.current_hundredths) < Number(value.threshold_hundredths);
+}
+
 function isClaim(value: unknown): value is RewardClaim {
   return isRecord(value) && typeof value.id === 'string' && typeof value.status === 'string'
     && typeof value.created_at === 'string'
@@ -98,6 +108,7 @@ function isAgentRewards(value: unknown): value is AgentRewards {
     'approved_treatment_minor_units', 'referral_points', 'manual_points', 'bonus_points', 'claimable_blocks', 'treatment_coin_hundredths',
     'threshold_coin_hundredths', 'cash_payable_minor_units', 'treatment_credit_minor_units',
   ]) && Number(value.threshold_coin_hundredths) > 0
+    && (value.point_cycle === undefined || isPointCycle(value.point_cycle))
     && ['total_earned_points', 'treatment_points', 'pending_treatment_points'].every((field) => {
       const amount = value[field];
       return amount === undefined || (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0);

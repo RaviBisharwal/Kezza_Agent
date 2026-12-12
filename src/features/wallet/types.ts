@@ -72,7 +72,17 @@ export type ReviewedTreatment = {
   reason: string | null;
 };
 
+export type PointCycle = {
+  current_hundredths: number;
+  threshold_hundredths: number;
+  remaining_hundredths?: number;
+  lifetime_hundredths: number;
+  completed_cycles: number;
+  version: number;
+};
+
 export type AgentRewards = {
+  point_cycle?: PointCycle;
   total_earned_points?: number;
   treatment_points?: number;
   pending_treatment_points?: number;

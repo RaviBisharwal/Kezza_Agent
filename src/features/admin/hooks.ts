@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { api } from '@/lib/api';
 import { parseReferralDate } from '@/features/referrals/dates';
 import { isReferralBranch, referralKeys } from '@/features/referrals/hooks';
 import type { ReferralBranch } from '@/features/referrals/types';
-import type { AdminAgent, AdminOverview, AdminPatient, AdminReferral, ApprovalResponse, BatchApprovalResponse, BranchFinancial, PatientTreatment, PendingCommission, ReferralRecordChanges, ReferralTreatmentReceipt } from './types';
+import { isPointCycle } from '@/features/wallet/hooks';
+import type { AdminAgent, AdminOverview, AdminPatient, AdminReferral, AgentPointCycleDetail, AgentPointCycleRow, ApprovalResponse, BatchApprovalResponse, BranchFinancial, PatientTreatment, PendingCommission, PointResetRecord, PointResetRequest, ReferralRecordChanges, ReferralTreatmentReceipt } from './types';
 
 export type AdminReportFilters = { startDate?: string; endDate?: string; agentId?: string; treatment?: string; ready?: boolean; live?: boolean };
 export const ADMIN_LIVE_REFRESH_MS = 5_000;
@@ -378,5 +380,58 @@ export function useApproveCommissionBatch() {
       void qc.invalidateQueries({ queryKey: ['agent-earnings'] });
       void qc.invalidateQueries({ queryKey: ['agent-rewards'] });
     },
+  });
+}
+
+function isPointResetRecord(value: unknown): value is PointResetRecord {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.id === 'string' && (row.kind === 'admin' || row.kind === 'automatic')
+    && ['before_hundredths', 'after_hundredths', 'completed_cycles'].every((name) => Number.isSafeInteger(row[name]))
+    && (row.reason === null || typeof row.reason === 'string')
+    && (row.actor_name == null || typeof row.actor_name === 'string')
+    && typeof row.created_at === 'string';
+}
+
+/** One page of referral agents with their current 1,00,000-point cycle; one extra row signals a next page. */
+export function useAgentPointCycles(query: string, page: number, pageSize: number) {
+  return useQuery<AgentPointCycleRow[]>({
+    queryKey: ['admin', 'agent-point-cycles', query, page],
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<unknown>('/admin/rewards/agents/point-cycles', {
+        signal, params: { query: query || undefined, limit: pageSize + 1, offset: page * pageSize },
+      });
+      const rows = readRows<AdminAgent>(data, agentFields);
+      if (!rows.every((row) => isPointCycle((row as { point_cycle?: unknown }).point_cycle))) throw new AdminReportContractError();
+      return rows as AgentPointCycleRow[];
+    },
+  });
+}
+
+export function useAgentPointCycle(agentId: string) {
+  return useQuery<AgentPointCycleDetail>({
+    queryKey: ['admin', 'agent-point-cycle', agentId],
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<unknown>(`/admin/rewards/agents/${agentId}/point-cycle`, { signal });
+      const history = (data as { history?: unknown } | null)?.history;
+      if (!isPointCycle(data) || !Array.isArray(history) || !history.every(isPointResetRecord)) throw new AdminReportContractError();
+      return data as AgentPointCycleDetail;
+    },
+  });
+}
+
+// The request id makes a retried confirmation return the first receipt instead of resetting twice.
+export function useResetPointCycle(agentId: string) {
+  const qc = useQueryClient();
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycle', agentId] });
+    void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycles'] });
+  };
+  return useMutation<unknown, Error, PointResetRequest>({
+    mutationFn: async (request) => (await api.post<unknown>(`/admin/rewards/agents/${agentId}/point-cycle/reset`, request)).data,
+    onSuccess: refresh,
+    // A refusal means the balance moved since the review: show the admin the current figures.
+    onError: (error) => { if (isAxiosError(error) && error.response?.status === 409) refresh(); },
   });
 }

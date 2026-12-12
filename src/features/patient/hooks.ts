@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import type { AgentProfileResponse } from '@/features/auth/types';
 import { api } from '@/lib/api';
 import type { Appointment, Attribution, Doctor, PatientDashboard, PatientInvitation, PatientPayment, PatientWallet, Slot } from './types';
 
@@ -40,9 +41,11 @@ export function usePatientAttribution() {
   });
 }
 
-export function usePatientInvitation() {
+/** Patient invitations are for patients only: referral partners invite people with their partner link. */
+export function usePatientInvitation(enabled = true) {
   return useQuery({
     queryKey: ['patient', 'invitation'],
+    enabled,
     queryFn: async ({ signal }) => (await api.get<PatientInvitation>('/patients/me/invitation', { signal })).data,
   });
 }
@@ -52,6 +55,13 @@ export function useCreatePatientInvitation() {
   return useMutation({
     mutationFn: async () => (await api.post<PatientInvitation>('/patients/me/invitation')).data,
     onSuccess: (data) => { queryClient.setQueryData(['patient', 'invitation'], data); },
+  });
+}
+
+/** A referral partner opens a patient wallet on their own account. The reply is their refreshed profile. */
+export function useOpenPatientWallet() {
+  return useMutation({
+    mutationFn: async () => (await api.post<AgentProfileResponse>('/patients/me/wallet')).data,
   });
 }
 

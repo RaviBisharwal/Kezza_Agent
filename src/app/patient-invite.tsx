@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { AuthLayout } from '@/components/AuthLayout';
 import { Button, InlineNotice } from '@/components/Button';
 import { clearPatientInvitation, isPatientInvitation, rememberPatientInvitation } from '@/features/patient/invitation';
-import { sessionHome, useAuthStore } from '@/store/auth-store';
+import { currentSessionHome, useAuthStore } from '@/store/auth-store';
 
 export default function PatientInviteScreen() {
   const { code } = useLocalSearchParams<{ code?: string }>();
@@ -15,7 +15,7 @@ export default function PatientInviteScreen() {
       <Button onPress={() => {
         clearPatientInvitation();
         if (valid && !role) rememberPatientInvitation(code);
-        router.replace(sessionHome[role ?? 'guest']);
+        router.replace(currentSessionHome());
       }}>{role ? 'Go to your account' : 'Continue to sign in'}</Button>
     </AuthLayout>
   );

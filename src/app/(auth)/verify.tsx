@@ -13,7 +13,7 @@ import { clearPhoneVerification, holdRegistrationToken, pendingResendTime, pendi
 import { clearPatientInvitation } from '@/features/patient/invitation';
 import { getErrorMessage } from '@/lib/errors';
 import { isIndianE164 } from '@/lib/phone';
-import { sessionHome, useAuthStore } from '@/store/auth-store';
+import { currentSessionHome, useAuthStore } from '@/store/auth-store';
 
 /** Formats whole seconds as mm:ss for the resend countdown. */
 function countdown(seconds: number) {
@@ -81,7 +81,7 @@ export default function VerifyScreen() {
         await useAuthStore.getState().signIn(result.access_token ?? null, user);
         clearPatientInvitation();
         clearPhoneVerification();
-        router.replace(sessionHome[user.role]);
+        router.replace(currentSessionHome());
       } catch (caught) {
         if (isAxiosError(caught) && caught.response?.status === 429) {
           const delay = Number(caught.response.headers['retry-after'] ?? 0);

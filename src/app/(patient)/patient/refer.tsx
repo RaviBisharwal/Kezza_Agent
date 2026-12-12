@@ -12,12 +12,16 @@ import { useCreatePatientInvitation, usePatientAttribution, usePatientInvitation
 import { formatPoints, PatientError, PatientLoading } from '@/features/patient/PatientUI';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
+import { useAuthStore } from '@/store/auth-store';
 
 export default function PatientReferralScreen() {
   const colors = useAppColors();
   const styles = createStyles(colors);
+  // Referral partners invite people with their partner link, so their referrals and commission are tracked.
+  const isPartner = useAuthStore((state) => state.user?.role === 'agent');
+  const chooseApp = useAuthStore((state) => state.chooseApp);
   const attribution = usePatientAttribution();
-  const invitation = usePatientInvitation();
+  const invitation = usePatientInvitation(!isPartner);
   const createInvitation = useCreatePatientInvitation();
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const data = attribution.data;
@@ -44,12 +48,24 @@ export default function PatientReferralScreen() {
 
   function refresh() {
     void attribution.refetch();
-    void invitation.refetch();
+    if (!isPartner) void invitation.refetch();
   }
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={attribution.isRefetching || invitation.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />}>
       <PageHeading title="Refer a Friend" subtitle="Invite friends and family to Kezza Healthcare." />
+      {isPartner ? (
+        <Card>
+          <View style={styles.head}>
+            <View aria-hidden style={styles.headIcon}><Icon name="briefcase" size={22} color={colors.tealDark} /></View>
+            <View style={styles.grow}>
+              <Text accessibilityRole="header" style={styles.title}>You’re a Kezza referral partner</Text>
+              <Text style={styles.text}>Invite people with your partner link so your referrals and commission are tracked.</Text>
+            </View>
+          </View>
+          <Button icon="forward" onPress={() => void chooseApp('agent')}>Open partner app</Button>
+        </Card>
+      ) : null}
       {invitation.isLoading ? <PatientLoading label="Loading invitations…" /> : null}
       {invitation.isError ? <PatientError error={invitation.error} onRetry={() => void invitation.refetch()} /> : null}
       {invitation.data ? (

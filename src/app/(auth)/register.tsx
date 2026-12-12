@@ -13,7 +13,7 @@ import type { RegistrationRole } from '@/features/auth/types';
 import { clearPatientInvitation, readPatientInvitation } from '@/features/patient/invitation';
 import { getErrorMessage } from '@/lib/errors';
 import { isIndianE164 } from '@/lib/phone';
-import { sessionHome, useAuthStore } from '@/store/auth-store';
+import { currentSessionHome, useAuthStore } from '@/store/auth-store';
 
 type PressState = PressableStateCallbackType & { focused?: boolean };
 
@@ -54,7 +54,7 @@ export default function RegisterScreen() {
         await useAuthStore.getState().signIn(result.access_token, user);
         clearPatientInvitation();
         clearPhoneVerification();
-        router.replace(sessionHome[user.role]);
+        router.replace(currentSessionHome());
       } catch (caught) { setError(getErrorMessage(caught, 'We could not create your account.')); }
       finally { registration.reset(); }
     });

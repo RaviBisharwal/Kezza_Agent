@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { InlineNotice } from '@/components/Button';
+import { Button, InlineNotice } from '@/components/Button';
 import { GlassDisclosure } from '@/components/GlassDisclosure';
+import { Icon } from '@/components/Icon';
 import { BackBar, Card, PageHeading, Screen } from '@/components/Screen';
 import { Radius, useAppColors, Space, type ThemeColors } from '@/constants/theme';
+import { useOpenPatientWallet } from '@/features/patient/hooks';
 import { AppearanceSettings } from '@/features/profile/AppearanceSettings';
 import { useAgentReferralCode } from '@/features/referrals/hooks';
 import { RewardsSummary } from '@/features/wallet/RewardsPanel';
 import { useAgentRewards } from '@/features/wallet/hooks';
+import { getErrorMessage } from '@/lib/errors';
 import { formatIndianPhone } from '@/lib/phone';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -32,12 +35,18 @@ export default function ProfileScreen({ onClose, embedded = false }: { onClose?:
   const styles = createStyles(colors);
   const user = useAuthStore((state) => state.user);
   const signOut = useAuthStore((state) => state.signOut);
+  const chooseApp = useAuthStore((state) => state.chooseApp);
+  const refreshProfile = useAuthStore((state) => state.refreshProfile);
+  const openWallet = useOpenPatientWallet();
   const rewards = useAgentRewards();
   const code = useAgentReferralCode();
   const [expandedPolicy, setExpandedPolicy] = useState<string | null>(null);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
+  const [openingWallet, setOpeningWallet] = useState(false);
+  const [walletError, setWalletError] = useState('');
+  const hasWallet = Boolean(user?.patientId);
 
   async function confirmSignOut() {
     setSigningOut(true);
@@ -48,6 +57,20 @@ export default function ProfileScreen({ onClose, embedded = false }: { onClose?:
     } catch {
       setSigningOut(false);
       setSignOutError('Could not sign out. Please try again.');
+    }
+  }
+
+  async function createWallet() {
+    setOpeningWallet(true);
+    setWalletError('');
+    try {
+      await openWallet.mutateAsync();
+      // Saving the choice first means the refreshed profile opens the patient app, not the app chooser.
+      await chooseApp('patient');
+      await refreshProfile();
+    } catch (caught) {
+      setOpeningWallet(false);
+      setWalletError(getErrorMessage(caught, 'Could not open your patient wallet. Please try again.'));
     }
   }
 
@@ -78,6 +101,25 @@ export default function ProfileScreen({ onClose, embedded = false }: { onClose?:
       </Card>
 
       <RewardsSummary wallet={rewards} compact />
+
+      <Card style={styles.walletCard}>
+        <View style={styles.walletHead}>
+          <View aria-hidden style={styles.walletIcon}><Icon name="heart" size={20} color={colors.tealDark} /></View>
+          <View style={styles.walletCopy}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Patient wallet</Text>
+            <Text style={styles.walletText}>
+              {hasWallet
+                ? 'Your own treatments, appointments and Kezza Coins are in the patient app.'
+                : 'Getting treated at Kezza yourself? Open a patient wallet on this number for your treatments, appointments and Kezza Coins.'}
+            </Text>
+          </View>
+        </View>
+        <Text style={styles.walletNote}>Treatments on your own number don’t earn you commission.</Text>
+        {walletError ? <InlineNotice tone="error">{walletError}</InlineNotice> : null}
+        {hasWallet
+          ? <Button variant="secondary" icon="forward" onPress={() => void chooseApp('patient')}>Open patient app</Button>
+          : <Button loading={openingWallet} onPress={() => void createWallet()}>Create my patient wallet</Button>}
+      </Card>
 
       <View style={styles.policyList}>
         <Text accessibilityRole="header" style={styles.sectionTitle}>Policies & privacy</Text>
@@ -136,6 +178,12 @@ function createStyles(colors: ThemeColors) { return StyleSheet.create({
   infoLabel: { color: colors.inkMuted, fontSize: 13 },
   infoValue: { color: colors.ink, fontSize: 13, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
   sectionTitle: { color: colors.ink, fontSize: 17, fontWeight: '700' },
+  walletCard: { gap: Space.md },
+  walletHead: { flexDirection: 'row', alignItems: 'flex-start', gap: Space.md },
+  walletIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softTeal },
+  walletCopy: { flex: 1, minWidth: 0, gap: 4 },
+  walletText: { color: colors.inkMuted, fontSize: 14, lineHeight: 20 },
+  walletNote: { color: colors.inkMuted, fontSize: 12, lineHeight: 17 },
   policyList: { gap: Space.sm },
   signOutButton: { minHeight: 44, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: Radius.control, alignItems: 'center', justifyContent: 'center' },
   signOutText: { color: colors.red, fontSize: 14, fontWeight: '600' },

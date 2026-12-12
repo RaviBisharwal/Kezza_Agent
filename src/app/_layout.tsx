@@ -5,7 +5,7 @@ import { useEffect, useMemo } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { useAppColors } from '@/constants/theme';
 import { queryClient } from '@/lib/query-client';
-import { getSessionRole, sessionHome, useAuthStore } from '@/store/auth-store';
+import { sessionHome, useAuthStore, useSessionRole } from '@/store/auth-store';
 import { useThemeStore } from '@/store/theme-store';
 
 type Role = keyof typeof sessionHome;
@@ -13,6 +13,7 @@ type Role = keyof typeof sessionHome;
 function canOpenRoute(route: string | undefined, role: Role): boolean {
   if (route === '(auth)') return role === 'guest';
   if (route === 'admin') return role === 'admin';
+  if (route === 'choose-app') return role === 'choose';
   if (route === '(patient)') return role === 'patient';
   if (route === 'clinical') return role === 'patient' || role === 'admin';
   if (route === '(tabs)' || route === 'add-patient' || route === 'profile' || route === 'partner-qr') return role === 'agent';
@@ -34,7 +35,7 @@ function RouteGuard({ hydrated, role }: { hydrated: boolean; role: Role }) {
 export default function RootLayout() {
   const hydrate = useAuthStore((state) => state.hydrate);
   const isHydrated = useAuthStore((state) => state.isHydrated);
-  const role = useAuthStore((state): Role => getSessionRole(state.user) ?? 'guest');
+  const role = useSessionRole();
   const hydrateTheme = useThemeStore((state) => state.hydrate);
   const themeMode = useThemeStore((state) => state.mode);
   const colors = useAppColors();
@@ -68,6 +69,7 @@ export default function RootLayout() {
             >
               <Stack.Screen name="index" />
               <Stack.Screen name="(auth)" />
+              <Stack.Screen name="choose-app" />
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="(patient)" />
               <Stack.Screen name="admin" />

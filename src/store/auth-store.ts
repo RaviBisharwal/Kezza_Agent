@@ -17,26 +17,47 @@ export type AgentUser = {
   patientId?: string;
 };
 
-export function getSessionRole(user: AgentUser | null) {
-  return user?.role ?? null;
+/** The app a referral partner opens when the same account also holds a patient wallet. */
+export type PartnerApp = 'agent' | 'patient';
+export type SessionRole = AgentUser['role'] | 'choose';
+
+/** The app a session opens. A referral partner who also holds a patient wallet chooses one first. */
+export function getSessionRole(user: AgentUser | null, activeApp: PartnerApp | null = null): SessionRole | null {
+  if (!user) return null;
+  if (user.role === 'agent' && user.patientId) return activeApp ?? 'choose';
+  return user.role;
 }
 
 export const sessionHome = {
-  admin: '/admin', agent: '/(tabs)', patient: '/(patient)/patient', guest: '/(auth)/login',
+  admin: '/admin', agent: '/(tabs)', patient: '/(patient)/patient', choose: '/choose-app', guest: '/(auth)/login',
 } as const;
+
+export function useSessionRole(): keyof typeof sessionHome {
+  return useAuthStore((state) => getSessionRole(state.user, state.activeApp) ?? 'guest');
+}
+
+/** Where the signed-in session starts, for screens that navigate right after signing in. */
+export function currentSessionHome() {
+  const { user, activeApp } = useAuthStore.getState();
+  return sessionHome[getSessionRole(user, activeApp) ?? 'guest'];
+}
 
 type AuthState = {
   isHydrated: boolean;
   accessToken: string | null;
   user: AgentUser | null;
+  activeApp: PartnerApp | null;
   sessionVersion: number;
   hydrate: () => Promise<void>;
   signIn: (accessToken: string | null, profile: AgentProfileResponse) => Promise<void>;
+  chooseApp: (app: PartnerApp) => Promise<void>;
+  refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
   clearSession: () => Promise<void>;
 };
 
 const SESSION_KEY = 'kezza_agent_bearer_v2';
+const ACTIVE_APP_KEY = 'kezza_active_app_v1';
 const LEGACY_KEYS = ['kezza_agent_session', 'kezza_agent_access_token', 'kezza_agent_user'];
 const STORAGE_OPTIONS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 let pendingStorage = Promise.resolve();
@@ -73,6 +94,33 @@ async function loadProfile(accessToken: string | null) {
   return toUser(data);
 }
 
+// The saved choice is `<user id>:<app>`, so it never carries over to another account on this device.
+async function readActiveApp(user: AgentUser): Promise<PartnerApp | null> {
+  if (user.role !== 'agent' || !user.patientId) return null;
+  try {
+    const value = usesBrowserSession ? localStorage.getItem(ACTIVE_APP_KEY) : await SecureStore.getItemAsync(ACTIVE_APP_KEY, STORAGE_OPTIONS);
+    const [savedUser, app] = value?.split(':') ?? [];
+    return savedUser === user.id && (app === 'agent' || app === 'patient') ? app : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveApp(userId: string | null, app: PartnerApp | null) {
+  return serializeStorage(async () => {
+    if (usesBrowserSession) {
+      if (userId && app) localStorage.setItem(ACTIVE_APP_KEY, `${userId}:${app}`);
+      else localStorage.removeItem(ACTIVE_APP_KEY);
+    } else if (userId && app) {
+      await SecureStore.setItemAsync(ACTIVE_APP_KEY, `${userId}:${app}`, STORAGE_OPTIONS);
+    } else {
+      await SecureStore.deleteItemAsync(ACTIVE_APP_KEY, STORAGE_OPTIONS);
+    }
+  }).catch(() => {
+    // The choice still applies to this session when device storage is unavailable.
+  });
+}
+
 async function removeLegacyCredentials() {
   if (usesBrowserSession) {
     for (const key of LEGACY_KEYS) localStorage.removeItem(key);
@@ -85,6 +133,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isHydrated: false,
   accessToken: null,
   user: null,
+  activeApp: null,
   sessionVersion: 0,
   hydrate: async () => {
     const { sessionVersion } = get();
@@ -93,7 +142,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const accessToken = usesBrowserSession ? null : await SecureStore.getItemAsync(SESSION_KEY, STORAGE_OPTIONS);
       if (!usesBrowserSession && !accessToken) return;
       const user = await loadProfile(accessToken);
-      if (user && get().sessionVersion === sessionVersion) set({ user, accessToken });
+      const activeApp = user ? await readActiveApp(user) : null;
+      if (user && get().sessionVersion === sessionVersion) set({ user, accessToken, activeApp });
     } catch (error) {
       if (!usesBrowserSession && isAxiosError(error) && error.response?.status === 401) {
         await serializeStorage(async () => {
@@ -125,8 +175,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     if (get().sessionVersion === version) {
       queryClient.clear();
-      set({ user, accessToken, isHydrated: true });
+      // A partner who also holds a patient wallet chooses the app again after each sign-in.
+      set({ user, accessToken, activeApp: null, isHydrated: true });
+      await saveActiveApp(null, null);
     }
+  },
+  chooseApp: async (app) => {
+    const { user } = get();
+    if (!user) return;
+    set({ activeApp: app });
+    await saveActiveApp(user.id, app);
+  },
+  refreshProfile: async () => {
+    const { sessionVersion, accessToken, user: current } = get();
+    const user = await loadProfile(accessToken);
+    if (!user || user.id !== current?.id) throw new AppError('Could not refresh your account. Sign in again.');
+    if (get().sessionVersion === sessionVersion) set({ user });
   },
   signOut: async () => {
     const { sessionVersion, accessToken } = get();
@@ -134,12 +198,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (get().sessionVersion === sessionVersion) await get().clearSession();
   },
   clearSession: async () => {
-    set((state) => ({ accessToken: null, user: null, sessionVersion: state.sessionVersion + 1 }));
+    set((state) => ({ accessToken: null, user: null, activeApp: null, sessionVersion: state.sessionVersion + 1 }));
     queryClient.clear();
     if (!usesBrowserSession) {
       // expo-secure-store 58 rejects on iOS when the keychain refuses the delete. The session is already
       // cleared here, and a leftover token is removed by `hydrate` after its next 401.
       await serializeStorage(() => SecureStore.deleteItemAsync(SESSION_KEY, STORAGE_OPTIONS)).catch(() => {});
     }
+    await saveActiveApp(null, null);
   },
 }));

@@ -18,6 +18,9 @@ export default function PatientProfileScreen() {
   const clinicScheduling = useClinicSchedulingAccess();
   const user = useAuthStore((state) => state.user);
   const signOut = useAuthStore((state) => state.signOut);
+  const chooseApp = useAuthStore((state) => state.chooseApp);
+  // A referral partner who also holds a patient wallet can switch back to the partner app.
+  const isPartner = user?.role === 'agent';
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -45,7 +48,7 @@ export default function PatientProfileScreen() {
         <View aria-hidden style={styles.avatar}><Text style={styles.avatarText}>{user?.fullName?.trim().charAt(0).toUpperCase() || 'K'}</Text></View>
         <View style={styles.grow}>
           <Text accessibilityRole="header" style={styles.name}>{user?.fullName}</Text>
-          <Text style={styles.text}>Patient · Kezza Member</Text>
+          <Text style={styles.text}>{isPartner ? 'Patient · Referral partner' : 'Patient · Kezza Member'}</Text>
         </View>
       </Card>
       {details.length ? (
@@ -61,6 +64,7 @@ export default function PatientProfileScreen() {
           ))}
         </Card>
       ) : null}
+      {isPartner ? <Button variant="secondary" icon="forward" onPress={() => void chooseApp('agent')}>Open partner app</Button> : null}
       {clinicScheduling.data ? <Button variant="secondary" icon="forward" onPress={() => router.navigate('/clinical')}>Clinic scheduling</Button> : null}
       <AppearanceSettings />
       {confirming ? (

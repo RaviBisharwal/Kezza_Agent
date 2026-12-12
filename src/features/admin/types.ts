@@ -141,3 +141,38 @@ export type PatientTreatment = Pick<ReferralTreatmentReceipt,
     currency: string;
     recorded_at: string;
   };
+
+/** The limits a clinic bill redemption is checked against; the API is the source of truth. */
+export type RedemptionRules = {
+  min_points: number;
+  point_step: number;
+  max_bill_percent: number;
+  points_per_rupee: number;
+};
+
+/** Kezza Coins a patient used on one clinic bill, recorded by an admin at billing. */
+export type PatientRedemption = {
+  redemption_id: string;
+  patient_id: string;
+  points: number;
+  credit_minor_units: number;
+  bill_minor_units: number;
+  payable_minor_units: number;
+  bill_reference: string | null;
+  status: 'redeemed' | 'reversed';
+  recorded_by: string;
+  created_at: string;
+  reversed_by: string | null;
+  reversal_reason: string | null;
+  reversed_at: string | null;
+};
+
+export type PatientRedemptionReceipt = PatientRedemption & { total_points: number };
+
+export type PatientRedemptions = {
+  patient_id: string;
+  total_points: number;
+  redeemable_points: number;
+  rules: RedemptionRules;
+  redemptions: PatientRedemption[];
+};

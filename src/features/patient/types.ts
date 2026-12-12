@@ -19,6 +19,14 @@ export type PatientDashboard = {
   recent_activity: PatientActivity[];
 };
 
+/** When coins can be used on a clinic bill; the API is the source of truth. */
+export type RedemptionRules = {
+  min_points: number;
+  point_step: number;
+  max_bill_percent: number;
+  points_per_rupee: number;
+};
+
 export type PatientWallet = {
   total_points: number;
   credit_minor_units: number;
@@ -27,6 +35,9 @@ export type PatientWallet = {
   legacy_zar_credit_minor_units: number;
   points_rate_description: string;
   ledger: (PatientActivity & { policy_version: string })[];
+  /** Coins usable on a bill now: 0 below the minimum. Absent from older API versions. */
+  redeemable_points?: number;
+  redemption_rules?: RedemptionRules | null;
 };
 
 export type PatientPayment = {

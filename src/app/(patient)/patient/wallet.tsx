@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
+import { ProgressBar } from '@/components/ProgressBar';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { Radius, Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { usePatientPayments, usePatientWallet } from '@/features/patient/hooks';
 import { formatPoints, PatientActivityList, PatientBalance, PatientError, PatientLoading } from '@/features/patient/PatientUI';
+import type { RedemptionRules } from '@/features/patient/types';
 import { formatDate, formatMoney } from '@/lib/format';
 
 const pageSize = 20;
@@ -39,6 +41,9 @@ export default function PatientWalletScreen() {
             <View aria-hidden style={styles.infoIcon}><Icon name="info" size={18} color={colors.tealDark} /></View>
             <Text style={[styles.text, styles.infoText]}>{wallet.data.points_rate_description}</Text>
           </Card>
+          {wallet.data.redemption_rules ? (
+            <CoinUseCard balance={wallet.data.total_points} usable={wallet.data.redeemable_points ?? 0} rules={wallet.data.redemption_rules} />
+          ) : null}
           <PatientActivityList entries={currentEntries.slice(0, ledgerLimit)} />
           {historicalEntries.length ? (
             <>
@@ -76,6 +81,36 @@ export default function PatientWalletScreen() {
   );
 }
 
+/** How and when the patient can use coins on a clinic bill. */
+function CoinUseCard({ balance, usable, rules }: { balance: number; usable: number; rules: RedemptionRules }) {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
+  const value = (points: number) => formatMoney(Math.floor((points * 100) / rules.points_per_rupee), 'INR');
+  const toGo = rules.min_points - balance;
+  return (
+    <Card style={styles.coinUse}>
+      <View style={styles.coinUseHead}>
+        <View aria-hidden style={styles.infoIcon}><Icon name="gift" size={18} color={colors.tealDark} /></View>
+        <Text accessibilityRole="header" style={[styles.heading, styles.infoText]}>Use your coins at the clinic</Text>
+      </View>
+      {usable > 0 ? (
+        <Text style={styles.coinUseLead}>
+          You can use up to {formatPoints(usable)} coins ({value(usable)}) on your next clinic bill.
+        </Text>
+      ) : (
+        <>
+          <Text style={styles.coinUseLead}>{formatPoints(Math.max(balance, 0))} of {formatPoints(rules.min_points)} coins</Text>
+          <ProgressBar value={balance / rules.min_points} label={`${formatPoints(Math.max(balance, 0))} of ${formatPoints(rules.min_points)} coins needed to use them on a bill`} />
+          <Text style={styles.text}>Collect {formatPoints(toGo)} more coins to start using them on a clinic bill.</Text>
+        </>
+      )}
+      <Text style={styles.text}>
+        Ask at reception when you pay. Coins cover up to {rules.max_bill_percent}% of a bill, from {formatPoints(rules.min_points)} coins ({value(rules.min_points)}).
+      </Text>
+    </Card>
+  );
+}
+
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     heading: { color: colors.ink, fontSize: 14, fontWeight: '700' },
@@ -86,5 +121,8 @@ function createStyles(colors: ThemeColors) {
     info: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
     infoIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softTeal },
     infoText: { flex: 1 },
+    coinUse: { gap: Space.sm },
+    coinUseHead: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+    coinUseLead: { color: colors.ink, fontSize: 15, lineHeight: 21, fontWeight: '600' },
   });
 }

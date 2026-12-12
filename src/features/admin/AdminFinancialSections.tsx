@@ -13,6 +13,7 @@ import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate, formatMoney } from '@/lib/format';
 import { newRequestId } from '@/lib/request-id';
+import { treatmentAmount } from './AdminReferralActions';
 import { AdminPanel, AdminQueryError, AdminState } from './AdminUI';
 import {
   useAdminPatientSearch,
@@ -20,12 +21,16 @@ import {
   useApproveCommission,
   useApproveCommissionBatch,
   useGrantPatientPoints,
+  usePatientRedemptions,
   usePendingCommissions,
+  useRedeemPatientPoints,
+  useReverseRedemption,
 } from './hooks';
-import type { AdminPatient, PatientTreatment, PendingCommission } from './types';
+import type { AdminPatient, PatientRedemption, PatientTreatment, PendingCommission, RedemptionRules } from './types';
 
 type Notice = { tone: 'success' | 'error'; message: string };
 type PointsCredit = { patientId: string; points: number; reason: string; requestId: string };
+type BillRedemption = { points: number; billPaise: number; reference: string; requestId: string };
 type Approval = { type: 'batch'; items: PendingCommission[] } | { type: 'single'; item: PendingCommission };
 
 function formatCount(value: number) {
@@ -170,6 +175,9 @@ function PatientWalletDetails({ patient, active }: { patient: AdminPatient; acti
           )}
         </View>
       </AdminPanel>
+      {hasWallet && patient.patient_id ? (
+        <PatientRedemptionPanel key={`redeem-${patient.patient_id}`} patient={patient} patientId={patient.patient_id} active={active} />
+      ) : null}
       <AdminPanel title="Treatment payments">
         {treatments.isError ? <AdminQueryError title="Treatment payments could not refresh" error={treatments.error} onRetry={() => void treatments.refetch()} /> : null}
         {treatments.isLoading ? <AdminState title="Loading payments…" loading /> : null}
@@ -289,6 +297,289 @@ function PatientCreditForm({ patient, patientId }: { patient: AdminPatient; pati
         </FinanceReview>
       ) : null}
     </AdminPanel>
+  );
+}
+
+/** The bill discount in paise: 25 coins are ₹1. */
+function coinValue(points: number, rules: RedemptionRules) {
+  return Math.floor((points * 100) / rules.points_per_rupee);
+}
+
+/** The most coins one bill can take: its allowed share, rounded down to whole rupees. */
+function maxCoinsForBill(billPaise: number, rules: RedemptionRules) {
+  return Math.floor(Math.floor((billPaise * rules.max_bill_percent) / 100) / 100) * rules.points_per_rupee;
+}
+
+function PatientRedemptionPanel({ patient, patientId, active }: { patient: AdminPatient; patientId: string; active: boolean }) {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
+  const view = usePatientRedemptions(patientId, active);
+  const redeem = useRedeemPatientPoints(patientId);
+  const reverse = useReverseRedemption(patientId);
+  const [bill, setBill] = useState('');
+  const [coins, setCoins] = useState('');
+  const [reference, setReference] = useState('');
+  const [review, setReview] = useState<BillRedemption | null>(null);
+  const [reversing, setReversing] = useState<PatientRedemption | null>(null);
+  const [reversalReason, setReversalReason] = useState('');
+  const [confirmReversal, setConfirmReversal] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [limit, setLimit] = useState(WALLET_PAGE_SIZE);
+  const inProgress = useRef(false);
+  // The key of the redemption last reviewed. A retry of the same redemption reuses it, so a
+  // lost response cannot spend the coins twice; a changed redemption gets a fresh key.
+  const redemptionKey = useRef<{ points: number; billPaise: number; reference: string; id: string } | null>(null);
+
+  const title = 'Use coins on a bill';
+  if (!view.data) {
+    return (
+      <AdminPanel title={title}>
+        {view.isError ? <AdminQueryError title="Coin redemptions could not load" error={view.error} onRetry={() => void view.refetch()} />
+          : <AdminState title="Loading coin redemptions…" loading />}
+      </AdminPanel>
+    );
+  }
+
+  const { rules, total_points: balance, redeemable_points: redeemable, redemptions } = view.data;
+  const money = (paise: number) => formatMoney(paise, 'INR');
+  const billPaise = treatmentAmount(bill);
+  const pointsValue = /^\d{1,9}$/.test(coins) ? Number(coins) : null;
+  const billMax = billPaise === null ? null : maxCoinsForBill(billPaise, rules);
+  const usable = billMax === null ? redeemable : Math.min(redeemable, billMax);
+  const billReference = reference.trim();
+  let coinProblem: string | null = null;
+  if (coins) {
+    if (pointsValue === null) coinProblem = 'Enter whole coins, using digits only.';
+    else if (pointsValue < rules.min_points) coinProblem = `Use at least ${formatCount(rules.min_points)} coins.`;
+    else if (pointsValue % rules.point_step) coinProblem = `Use coins in steps of ${rules.point_step}, so the discount is in whole rupees.`;
+    else if (pointsValue > balance) coinProblem = `This wallet has ${formatCount(Math.max(balance, 0))} coins.`;
+    else if (billMax !== null && pointsValue > billMax) {
+      coinProblem = `Coins can pay up to ${rules.max_bill_percent}% of this bill: at most ${formatCount(billMax)} coins.`;
+    }
+  }
+  const canReview = billPaise !== null && pointsValue !== null && !coinProblem;
+  const credit = canReview ? coinValue(pointsValue, rules) : 0;
+  const reason = reversalReason.trim();
+
+  async function confirmRedemption(request: BillRedemption) {
+    if (inProgress.current) return;
+    inProgress.current = true;
+    setNotice(null);
+    try {
+      const receipt = await redeem.mutateAsync({
+        points: request.points,
+        billAmountRupees: (request.billPaise / 100).toFixed(2),
+        billReference: request.reference,
+        requestId: request.requestId,
+      });
+      redemptionKey.current = null;
+      setReview(null);
+      setBill('');
+      setCoins('');
+      setReference('');
+      setNotice({
+        tone: 'success',
+        message: `Used ${formatCount(receipt.points)} coins (${money(receipt.credit_minor_units)} off). ${patient.full_name} pays ${money(receipt.payable_minor_units)}.`,
+      });
+    } catch (error) {
+      setReview(null);
+      setNotice({ tone: 'error', message: getErrorMessage(error, 'The redemption was not confirmed. Review it again; it is applied only once.') });
+    } finally {
+      inProgress.current = false;
+    }
+  }
+
+  async function confirmReverse(redemption: PatientRedemption) {
+    if (inProgress.current) return;
+    inProgress.current = true;
+    setNotice(null);
+    try {
+      const receipt = await reverse.mutateAsync({ redemptionId: redemption.redemption_id, reason });
+      setReversing(null);
+      setReversalReason('');
+      setNotice({ tone: 'success', message: `Reversed. ${formatCount(receipt.points)} coins are back in ${patient.full_name}’s wallet.` });
+    } catch (error) {
+      setNotice({ tone: 'error', message: getErrorMessage(error, 'The reversal was not confirmed. Try again; it is applied only once.') });
+    } finally {
+      setConfirmReversal(false);
+      inProgress.current = false;
+    }
+  }
+
+  return (
+    <AdminPanel
+      title={title}
+      description={`${formatCount(rules.points_per_rupee)} coins = ₹1 off. Use ${formatCount(rules.min_points)} coins or more, up to ${rules.max_bill_percent}% of a bill.`}
+    >
+      {notice ? <InlineNotice tone={notice.tone}>{notice.message}</InlineNotice> : null}
+      {redeemable === 0 ? (
+        <AdminState
+          title="Not enough coins yet"
+          detail={`${patient.full_name} has ${formatCount(balance)} coins. Coins can be used from ${formatCount(rules.min_points)} (${money(coinValue(rules.min_points, rules))}).`}
+        />
+      ) : (
+        <>
+          <FormField
+            label="Bill amount (₹)"
+            placeholder="2500.00"
+            value={bill}
+            onChangeText={setBill}
+            maxLength={11}
+            editable={!redeem.isPending}
+            compact
+          />
+          {bill && billPaise === null ? <Text style={styles.validation}>Enter the bill in rupees, with up to two decimals.</Text> : null}
+          {billMax !== null && billMax < rules.min_points ? (
+            <Text style={styles.caption}>
+              Coins can pay up to {money(coinValue(billMax, rules))} of this bill, which is below the {formatCount(rules.min_points)}-coin minimum.
+            </Text>
+          ) : null}
+          <FormField
+            label="Coins to use"
+            placeholder={`${formatCount(rules.min_points)} or more`}
+            value={coins}
+            onChangeText={setCoins}
+            keyboardType="number-pad"
+            maxLength={9}
+            editable={!redeem.isPending}
+            compact
+          />
+          {coinProblem ? <Text style={styles.validation}>{coinProblem}</Text> : null}
+          {billPaise !== null && usable >= rules.min_points ? (
+            <View style={styles.usable}>
+              <Text style={[styles.caption, styles.usableText]}>
+                Up to {formatCount(usable)} coins ({money(coinValue(usable, rules))}) on this bill.
+              </Text>
+              {pointsValue !== usable ? (
+                <FinanceAction label={`Use ${formatCount(usable)}`} secondary disabled={redeem.isPending} onPress={() => setCoins(String(usable))} />
+              ) : null}
+            </View>
+          ) : null}
+          <FormField
+            label="Bill or receipt number (optional)"
+            placeholder="RCPT-1042"
+            value={reference}
+            onChangeText={setReference}
+            autoCapitalize="characters"
+            maxLength={100}
+            editable={!redeem.isPending}
+            compact
+          />
+          {canReview && billPaise !== null ? (
+            <Text style={styles.rowTitle}>{money(credit)} off · {patient.full_name} pays {money(billPaise - credit)}</Text>
+          ) : null}
+          <FinanceAction
+            label="Review redemption"
+            disabled={!canReview}
+            busy={redeem.isPending}
+            onPress={() => {
+              if (!canReview || billPaise === null || pointsValue === null) return;
+              const key = redemptionKey.current;
+              if (key?.points !== pointsValue || key.billPaise !== billPaise || key.reference !== billReference) {
+                redemptionKey.current = { points: pointsValue, billPaise, reference: billReference, id: newRequestId() };
+              }
+              setNotice(null);
+              setReview({ points: pointsValue, billPaise, reference: billReference, requestId: redemptionKey.current!.id });
+            }}
+          />
+        </>
+      )}
+
+      <View style={styles.redemptionHistory}>
+        <Text accessibilityRole="header" style={styles.listHeading}>Coin redemptions</Text>
+        {view.isError ? <AdminQueryError title="Coin redemptions could not refresh" error={view.error} onRetry={() => void view.refetch()} /> : null}
+        {redemptions.length === 0 ? <Text style={styles.caption}>No coins used on bills yet.</Text> : null}
+        {redemptions.slice(0, limit).map((row) => {
+          const reversed = row.status === 'reversed';
+          const open = !reversed && reversing?.redemption_id === row.redemption_id;
+          return (
+            <View key={row.redemption_id} style={styles.paymentRow}>
+              <View style={styles.rowCopy}>
+                <Text style={styles.rowTitle}>{formatCount(row.points)} coins · {money(row.credit_minor_units)} off</Text>
+                <Text style={styles.caption}>
+                  Bill {money(row.bill_minor_units)}{row.bill_reference ? ` · ${row.bill_reference}` : ''} · {formatDate(row.created_at)} · {row.recorded_by}
+                </Text>
+                {reversed ? (
+                  <Text style={styles.caption}>Reversed by {row.reversed_by ?? 'an admin'}: {row.reversal_reason}</Text>
+                ) : null}
+                {open ? (
+                  <View style={styles.reversalBox}>
+                    <FormField
+                      label="Reason for the reversal"
+                      placeholder="At least 3 characters"
+                      value={reversalReason}
+                      onChangeText={setReversalReason}
+                      maxLength={220}
+                      autoCapitalize="sentences"
+                      editable={!reverse.isPending}
+                      compact
+                    />
+                    <View style={styles.reviewActions}>
+                      <FinanceAction label="Cancel" secondary disabled={reverse.isPending} onPress={() => { setReversing(null); setReversalReason(''); }} />
+                      <FinanceAction label="Review reversal" disabled={reason.length < 3} busy={reverse.isPending} onPress={() => setConfirmReversal(true)} />
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+              <View style={styles.balance}>
+                <Text style={reversed ? styles.refundedStatus : styles.verifiedStatus}>{reversed ? 'Reversed' : 'Used'}</Text>
+                {!reversed && !open ? (
+                  <FinanceAction
+                    label="Reverse"
+                    accessibilityLabel={`Reverse ${formatCount(row.points)} coins used on ${formatDate(row.created_at)}`}
+                    secondary
+                    disabled={reverse.isPending || redeem.isPending}
+                    onPress={() => { setReversing(row); setReversalReason(''); setNotice(null); }}
+                  />
+                ) : null}
+              </View>
+            </View>
+          );
+        })}
+        {redemptions.length > limit ? <FinanceAction label="Show more redemptions" secondary onPress={() => setLimit(limit + WALLET_PAGE_SIZE)} /> : null}
+      </View>
+
+      {review ? (
+        <FinanceReview
+          title="Confirm coin redemption"
+          note={`Use ${formatCount(review.points)} coins from ${patient.full_name} (${patient.phone_e164}) on this bill.`}
+          confirmLabel="Use coins"
+          busy={redeem.isPending}
+          onCancel={() => setReview(null)}
+          onConfirm={() => { void confirmRedemption(review); }}
+        >
+          <ReviewLine label="Bill amount" value={money(review.billPaise)} />
+          <ReviewLine label="Coins used" value={`${formatCount(review.points)} (${money(coinValue(review.points, rules))} off)`} />
+          <ReviewLine label="Patient pays" value={money(review.billPaise - coinValue(review.points, rules))} />
+          {review.reference ? <ReviewLine label="Bill or receipt" value={review.reference} /> : null}
+          <ReviewLine label="Wallet after" value={`${formatCount(balance - review.points)} coins`} />
+        </FinanceReview>
+      ) : null}
+      {reversing && confirmReversal ? (
+        <FinanceReview
+          title="Confirm reversal"
+          note={`Return ${formatCount(reversing.points)} coins to ${patient.full_name}’s wallet. The bill discount of ${money(reversing.credit_minor_units)} no longer applies.`}
+          confirmLabel="Return coins"
+          busy={reverse.isPending}
+          onCancel={() => setConfirmReversal(false)}
+          onConfirm={() => { void confirmReverse(reversing); }}
+        >
+          <ReviewLine label="Used on" value={`${formatDate(reversing.created_at)} · bill ${money(reversing.bill_minor_units)}`} />
+          <ReviewLine label="Reason" value={reason} />
+          <ReviewLine label="Wallet after" value={`${formatCount(balance + reversing.points)} coins`} />
+        </FinanceReview>
+      ) : null}
+    </AdminPanel>
+  );
+}
+
+function ReviewLine({ label, value }: { label: string; value: string }) {
+  const styles = createStyles(useAppColors());
+  return (
+    <View style={styles.reviewLine}>
+      <Text style={styles.caption}>{label}</Text>
+      <Text style={[styles.rowTitle, styles.reviewValue]}>{value}</Text>
+    </View>
   );
 }
 
@@ -555,5 +846,11 @@ function createStyles(colors: ThemeColors) {
     reviewTitle: { color: colors.ink, fontSize: 19, lineHeight: 25, fontWeight: '700' },
     reviewDetails: { gap: Space.xs, padding: Space.md, backgroundColor: colors.subtle, borderRadius: 6, borderWidth: 1, borderColor: colors.line },
     reviewActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: Space.sm },
+    reviewLine: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: Space.md },
+    reviewValue: { flexShrink: 1, textAlign: 'right' },
+    usable: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Space.sm },
+    usableText: { flexGrow: 1, flexShrink: 1, flexBasis: 180 },
+    redemptionHistory: { gap: Space.xs, paddingTop: Space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+    reversalBox: { gap: Space.sm, paddingTop: Space.sm },
   });
 }

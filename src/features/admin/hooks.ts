@@ -5,7 +5,7 @@ import { parseReferralDate } from '@/features/referrals/dates';
 import { isReferralBranch, referralKeys } from '@/features/referrals/hooks';
 import type { ReferralBranch } from '@/features/referrals/types';
 import { isPointCycle } from '@/features/wallet/hooks';
-import type { AdminAgent, AdminOverview, AdminPatient, AdminReferral, AgentPointCycleDetail, AgentPointCycleRow, ApprovalResponse, BatchApprovalResponse, BranchFinancial, PatientTreatment, PendingCommission, PointResetRecord, PointResetRequest, ReferralRecordChanges, ReferralTreatmentReceipt } from './types';
+import type { AdminAgent, AdminOverview, AdminPatient, AdminReferral, AgentPointCycleDetail, AgentPointCycleRow, ApprovalResponse, BatchApprovalResponse, BranchFinancial, PatientRedemption, PatientRedemptionReceipt, PatientRedemptions, PatientTreatment, PendingCommission, PointResetRecord, PointResetRequest, RedemptionRules, ReferralRecordChanges, ReferralTreatmentReceipt } from './types';
 
 export type AdminReportFilters = { startDate?: string; endDate?: string; agentId?: string; treatment?: string; ready?: boolean; live?: boolean };
 export const ADMIN_LIVE_REFRESH_MS = 5_000;
@@ -57,6 +57,15 @@ const patientFields: Fields<AdminPatient> = {
 const patientTreatmentFields: Fields<PatientTreatment> = {
   payment_id: 'string', treatment_name: 'string', amount_minor_units: 'number', currency: 'string',
   status: 'string', credit_status: 'string', patient_coins: 'number', recorded_at: 'string',
+};
+const redemptionFields: Fields<PatientRedemption> = {
+  redemption_id: 'string', patient_id: 'string', points: 'number', credit_minor_units: 'number',
+  bill_minor_units: 'number', payable_minor_units: 'number', bill_reference: 'nullableString', status: 'string',
+  recorded_by: 'string', created_at: 'string', reversed_by: 'nullableString', reversal_reason: 'nullableString',
+  reversed_at: 'nullableString',
+};
+const redemptionRuleFields: Fields<RedemptionRules> = {
+  min_points: 'number', point_step: 'number', max_bill_percent: 'number', points_per_rupee: 'number',
 };
 const commissionFields: Fields<PendingCommission> = {
   commission_id: 'string', agent_name: 'string', agent_phone_e164: 'string', agent_code: 'string', patient_name: 'string',
@@ -332,6 +341,74 @@ export function useGrantPatientPoints() {
         points: payload.points, reason: payload.reason, request_id: payload.requestId,
       })).data,
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['admin', 'patients'] }); void qc.invalidateQueries({ queryKey: ['admin', 'overview'] }); },
+  });
+}
+
+function isRedemption(value: unknown): value is PatientRedemption {
+  return matchesFields<PatientRedemption>(value, redemptionFields)
+    && (value.status === 'redeemed' || value.status === 'reversed');
+}
+
+function isRedemptionReceipt(value: unknown): value is PatientRedemptionReceipt {
+  return isRedemption(value) && Number.isSafeInteger((value as { total_points?: unknown }).total_points);
+}
+
+/** A wallet's clinic bill redemptions, with its balance and the rules to check a new one against. */
+export function usePatientRedemptions(patientId: string, active: boolean) {
+  return useQuery<PatientRedemptions>({
+    queryKey: ['admin', 'patients', 'redemptions', patientId],
+    enabled: active,
+    staleTime: ADMIN_LIVE_REFRESH_MS,
+    refetchOnWindowFocus: true,
+    refetchInterval: active ? ADMIN_LIVE_REFRESH_MS : false,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<unknown>(`/admin/patients/${patientId}/redemptions`, { signal });
+      const view = data as Partial<PatientRedemptions> | null;
+      if (!view || view.patient_id !== patientId || !Number.isSafeInteger(view.total_points)
+        || !Number.isSafeInteger(view.redeemable_points) || !matchesFields<RedemptionRules>(view.rules, redemptionRuleFields)
+        || !Array.isArray(view.redemptions) || !view.redemptions.every(isRedemption)) {
+        throw new AdminReportContractError();
+      }
+      return view as PatientRedemptions;
+    },
+  });
+}
+
+function useRefreshPatientWallet() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['admin', 'patients'] });
+    void qc.invalidateQueries({ queryKey: ['admin', 'overview'] });
+  };
+}
+
+// The request id makes a retried confirmation return the first receipt instead of spending twice.
+export function useRedeemPatientPoints(patientId: string) {
+  const refresh = useRefreshPatientWallet();
+  return useMutation<PatientRedemptionReceipt, Error, { points: number; billAmountRupees: string; billReference: string; requestId: string }>({
+    mutationFn: async ({ points, billAmountRupees, billReference, requestId }) => {
+      const { data } = await api.post<unknown>(`/admin/patients/${patientId}/redemptions`, {
+        points, bill_amount_rupees: billAmountRupees, bill_reference: billReference || null, request_id: requestId,
+      });
+      if (!isRedemptionReceipt(data) || data.patient_id !== patientId) throw new AdminReportContractError();
+      return data;
+    },
+    onSuccess: refresh,
+    // A refusal means the wallet changed since the review: show the admin the current balance.
+    onError: (error) => { if (isAxiosError(error) && error.response?.status === 409) refresh(); },
+  });
+}
+
+export function useReverseRedemption(patientId: string) {
+  const refresh = useRefreshPatientWallet();
+  return useMutation<PatientRedemptionReceipt, Error, { redemptionId: string; reason: string }>({
+    mutationFn: async ({ redemptionId, reason }) => {
+      const { data } = await api.post<unknown>(`/admin/patients/${patientId}/redemptions/${redemptionId}/reverse`, { reason });
+      if (!isRedemptionReceipt(data) || data.redemption_id !== redemptionId) throw new AdminReportContractError();
+      return data;
+    },
+    onSuccess: refresh,
+    onError: (error) => { if (isAxiosError(error) && error.response?.status === 409) refresh(); },
   });
 }
 

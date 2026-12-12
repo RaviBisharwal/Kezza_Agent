@@ -73,7 +73,8 @@ export function PatientBalance({ points, credit, currency, onOpen }: {
 
 const activityLabels: Record<string, string> = {
   treatment_reward: 'Treatment reward',
-  redemption: 'Reward redemption',
+  redemption: 'Used on a clinic bill',
+  redemption_reversal: 'Coins returned',
   manual_adjustment: 'Clinic adjustment',
   refund_reversal: 'Refund reversal',
 };

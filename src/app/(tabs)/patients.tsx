@@ -39,7 +39,7 @@ export default function PatientsScreen() {
     <Screen wide refreshControl={<RefreshControl refreshing={referrals.isRefetching} onRefresh={() => void referrals.refetch()} tintColor={colors.teal} />}>
       <View style={styles.workspace}>
         <View style={styles.pageHeader}>
-          <PageHeading title="Leads" subtitle="Patients you referred and where each one is." />
+          <PageHeading title="Patients" subtitle="Patients you referred and where each one is." />
           <View style={styles.pageActions}>
             {referralId ? (
               <Button variant="secondary" onPress={() => {
@@ -47,7 +47,7 @@ export default function PatientsScreen() {
                 setFilter('all');
                 router.setParams({ referralId: '' });
               }}>View all referrals</Button>
-            ) : <Button icon="add" onPress={() => router.push('/add-patient')}>Add Lead</Button>}
+            ) : <Button icon="add" onPress={() => router.push('/add-patient')}>Add Patient</Button>}
           </View>
         </View>
         {referralId ? null : (
@@ -66,9 +66,9 @@ export default function PatientsScreen() {
           </>
         ) : null}
         {referrals.isLoading || (referralId && referrals.isRefetching && filtered.length === 0) ? <Card><Text style={styles.muted}>Loading referral records…</Text></Card> : !referrals.data ? null : filtered.length === 0 && referralId ? (
-          <Card><Text style={styles.emptyTitle}>Referral unavailable</Text><Text style={styles.muted}>Check your Leads list or contact the clinic for help.</Text></Card>
+          <Card><Text style={styles.emptyTitle}>Referral unavailable</Text><Text style={styles.muted}>Check your Patients list or contact the clinic for help.</Text></Card>
         ) : filtered.length === 0 ? (
-          <Card><Text style={styles.emptyTitle}>{(referrals.data ?? []).length ? 'No matching referrals' : 'No leads added yet'}</Text><Text style={styles.muted}>{(referrals.data ?? []).length ? 'Try a different search or status filter.' : 'Add a lead to create your first tracked referral.'}</Text></Card>
+          <Card><Text style={styles.emptyTitle}>{(referrals.data ?? []).length ? 'No matching referrals' : 'No patients added yet'}</Text><Text style={styles.muted}>{(referrals.data ?? []).length ? 'Try a different search or status filter.' : 'Add a lead to create your first tracked referral.'}</Text></Card>
         ) : (
           <Card style={styles.results}>
             <View style={styles.resultsHeader}>

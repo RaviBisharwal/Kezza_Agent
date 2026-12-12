@@ -18,7 +18,7 @@ function TabIcon({ focused, desktop, children }: { focused: boolean; desktop: bo
 
 const tabs: { name: string; label: string; icon: IconName }[] = [
   { name: 'index', label: 'Home', icon: 'home' },
-  { name: 'patients', label: 'Leads', icon: 'clipboard' },
+  { name: 'patients', label: 'Patients', icon: 'clipboard' },
   { name: 'network', label: 'Network', icon: 'share-2' },
   { name: 'wallet', label: 'Wallet', icon: 'wallet' },
   { name: 'account', label: 'Profile', icon: 'user' },

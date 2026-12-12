@@ -15,12 +15,14 @@ import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { ProfileShortcut } from '@/features/profile/ProfileShortcut';
 import { useAgentReferrals, usePartnerNetwork } from '@/features/referrals/hooks';
 import { useReferralSharing } from '@/features/referrals/sharing';
+import { RewardsSummary } from '@/features/wallet/RewardsPanel';
 import { useAgentEarnings, useAgentRewards } from '@/features/wallet/hooks';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
 
 const count = new Intl.NumberFormat('en-IN');
+const points = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 const OPEN_STATUSES = new Set(['registered', 'contacted', 'consultation_booked']);
 
 export default function OverviewScreen() {
@@ -93,11 +95,11 @@ export default function OverviewScreen() {
                     />
                   ) : null}
                   <View style={styles.row}>
-                    <StatTile icon="coins" tone="gold" label="Referral coins" value={rewards.data ? count.format(rewards.data.referral_points) : '—'} />
+                    <StatTile icon="coins" tone="gold" label="Total points" value={rewards.data?.total_earned_points == null ? '—' : points.format(rewards.data.total_earned_points)} />
                     <StatTile icon="users" label="Partners recruited" value={network.data ? count.format(network.data.length) : '—'} />
                   </View>
                   <View style={styles.row}>
-                    <StatTile compact icon="clipboard" label="Leads" value={total == null ? '—' : count.format(total)} />
+                    <StatTile compact icon="clipboard" label="Patients" value={total == null ? '—' : count.format(total)} />
                     <StatTile compact icon="check-circle" tone="green" label="Converted" value={converted == null ? '—' : count.format(converted)} />
                     <StatTile compact icon="clock" tone="gold" label="Pending" value={open == null ? '—' : count.format(open)} />
                   </View>
@@ -105,7 +107,7 @@ export default function OverviewScreen() {
 
                 <Reveal delay={80} style={styles.group}>
                   <QuickActions actions={[
-                    { key: 'lead', label: 'Add Lead', icon: 'user-plus', onPress: () => router.push('/add-patient') },
+                    { key: 'patient', label: 'Add Patient', icon: 'user-plus', onPress: () => router.push('/add-patient') },
                     { key: 'qr', label: 'My QR Code', icon: 'qr', onPress: () => router.push('/partner-qr') },
                     { key: 'link', label: sharing.copyInstead ? 'Copy Link' : 'Share Link', icon: 'share-2', onPress: () => void sharing.shareLink(), disabled: !sharing.link },
                     { key: 'partner', label: 'Add Partner', icon: 'users', onPress: () => void sharing.sharePartnerCode(), disabled: !sharing.partnerCode },
@@ -123,26 +125,30 @@ export default function OverviewScreen() {
                   </>
                 ) : null}
 
+                <Reveal delay={spacious ? 60 : 100}>
+                  <RewardsSummary wallet={rewards} compact onOpenWallet={spacious ? () => router.navigate('/wallet') : undefined} />
+                </Reveal>
+
                 <Reveal delay={spacious ? 90 : 120}>
                   <Card>
                     <View style={styles.progressHead}>
                       <View style={styles.grow}>
                         <Text accessibilityRole="header" style={styles.sectionTitle}>Referral Progress</Text>
-                        <Text style={styles.progressFigure}>{converted == null || total == null ? '—' : `${count.format(converted)} / ${count.format(total)}`} <Text style={styles.muted}>leads converted</Text></Text>
+                        <Text style={styles.progressFigure}>{converted == null || total == null ? '—' : `${count.format(converted)} / ${count.format(total)}`} <Text style={styles.muted}>patients converted</Text></Text>
                       </View>
                       <View aria-hidden style={styles.trophy}><Icon name="trophy" size={22} color={colors.gold} /></View>
                     </View>
-                    <ProgressBar value={total ? (converted ?? 0) / total : 0} label="Share of your leads that converted" />
+                    <ProgressBar value={total ? (converted ?? 0) / total : 0} label="Share of your patients that converted" />
                     <Text style={styles.muted}>
-                      {total ? `${Math.round(((converted ?? 0) / total) * 100)}% of your leads have converted.` : 'Add your first lead to start tracking conversions.'}
+                      {total ? `${Math.round(((converted ?? 0) / total) * 100)}% of your patients have converted.` : 'Add your first patient to start tracking conversions.'}
                     </Text>
                   </Card>
                 </Reveal>
 
                 <Reveal delay={spacious ? 150 : 160} style={styles.group}>
                   <View style={styles.sectionHeader}>
-                    <Text accessibilityRole="header" style={styles.sectionTitle}>Recent Leads</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="View all leads" hitSlop={10} onPress={() => router.push('/patients')}>
+                    <Text accessibilityRole="header" style={styles.sectionTitle}>Recent Patients</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel="View all patients" hitSlop={10} onPress={() => router.push('/patients')}>
                       {({ pressed }) => <Text style={[styles.link, pressed && styles.linkPressed]}>View All</Text>}
                     </Pressable>
                   </View>
@@ -153,8 +159,8 @@ export default function OverviewScreen() {
                       </View>
                     ) : !referrals.data ? null : items.length === 0 ? (
                       <View style={styles.leadRow}>
-                        <Text style={styles.emptyTitle}>No leads yet</Text>
-                        <Text style={styles.muted}>Add a lead or share your referral link to get started.</Text>
+                        <Text style={styles.emptyTitle}>No patients added yet</Text>
+                        <Text style={styles.muted}>Add a patient or share your referral link to get started.</Text>
                       </View>
                     ) : items.slice(0, 3).map((item, index) => (
                       <Pressable

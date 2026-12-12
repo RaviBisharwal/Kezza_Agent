@@ -88,7 +88,7 @@ export default function NetworkScreen() {
             {members.length === 0 ? (
               <View style={styles.empty}>
                 <Text style={styles.emptyTitle}>No partners yet</Text>
-                <Text style={styles.muted}>When someone signs up as a referral partner with your partner code, they appear here with the leads they add.</Text>
+                <Text style={styles.muted}>When someone signs up as a referral partner with your partner code, they appear here with the patients they add.</Text>
               </View>
             ) : members.map((member) => <MemberRow key={member.agent_code} member={member} />)}
           </Card>
@@ -111,7 +111,7 @@ function MemberRow({ member }: { member: PartnerNetworkMember }) {
           <Text style={[styles.badge, active ? styles.activeBadge : styles.pendingBadge]}>{statusLabel(member.status)}</Text>
         </View>
         <Text style={styles.muted}>{member.agent_code} · Joined {formatDate(member.joined_at)}</Text>
-        <Text style={styles.counts}>{count.format(member.total_referrals)} {member.total_referrals === 1 ? 'lead' : 'leads'} · {count.format(member.converted_count)} converted</Text>
+        <Text style={styles.counts}>{count.format(member.total_referrals)} {member.total_referrals === 1 ? 'patient' : 'patients'} · {count.format(member.converted_count)} converted</Text>
       </View>
     </View>
   );

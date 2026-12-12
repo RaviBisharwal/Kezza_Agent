@@ -1,10 +1,13 @@
 import { isAxiosError } from 'axios';
 import { useEffect, useState } from 'react';
 import { Redirect, router } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { AuthLayout } from '@/components/AuthLayout';
 import { goBack } from '@/components/Screen';
 import { FormField } from '@/components/FormField';
+import { Icon } from '@/components/Icon';
+import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { useAuthSubmission, useDevelopmentOtp, useRequestOtp, useVerifyOtp } from '@/features/auth/hooks';
 import { clearPhoneVerification, holdRegistrationToken, pendingResendTime, pendingVerificationPhone } from '@/features/auth/registration-proof';
 import { clearPatientInvitation } from '@/features/patient/invitation';
@@ -12,13 +15,21 @@ import { getErrorMessage } from '@/lib/errors';
 import { isIndianE164 } from '@/lib/phone';
 import { sessionHome, useAuthStore } from '@/store/auth-store';
 
+/** Formats whole seconds as mm:ss for the resend countdown. */
+function countdown(seconds: number) {
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export default function VerifyScreen() {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
   const phone = pendingVerificationPhone();
   const devCode = useDevelopmentOtp(phone);
 
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [shake, setShake] = useState(0);
   const [resendAt, setResendAt] = useState(pendingResendTime);
   const [clock, setClock] = useState(Date.now);
   const verifyOtp = useVerifyOtp();
@@ -77,6 +88,7 @@ export default function VerifyScreen() {
           startCountdown(Number.isFinite(delay) ? delay : 0);
         }
         setError(getErrorMessage(caught, 'That code could not be verified.'));
+        setShake((count) => count + 1);
       }
       finally { verifyOtp.reset(); }
     });
@@ -103,7 +115,7 @@ export default function VerifyScreen() {
   }
 
   return (
-    <AuthLayout title="Verify OTP" description={`Enter the six-digit code sent to ${maskedPhone}.`} backLabel="Sign in">
+    <AuthLayout title="Verify OTP" description={`Enter the 6-digit OTP sent to ${maskedPhone}`} backLabel="Sign in">
       {devCode ? <InlineNotice tone="info">Development verification code {devCode}</InlineNotice> : null}
       <FormField
         label="Verification code"
@@ -114,16 +126,36 @@ export default function VerifyScreen() {
         segments={6}
         maxLength={6}
         autoComplete="sms-otp"
+        shake={shake}
       />
+      {remaining ? (
+        <Text accessibilityLiveRegion="polite" style={styles.resend}>Resend OTP in <Text style={styles.resendTime}>{countdown(remaining)}</Text></Text>
+      ) : (
+        <Button variant="quiet" onPress={resend} loading={sending} disabled={submission.pending && !sending}>Resend OTP</Button>
+      )}
       {notice ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
       {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
       <Button onPress={submit} icon="forward" loading={submission.pending && !sending} disabled={sending}>Verify OTP</Button>
-      <Button variant="quiet" onPress={resend} loading={sending} disabled={remaining > 0 || (submission.pending && !sending)}>
-        {remaining ? `Resend available in ${remaining}s` : 'Resend OTP'}
-      </Button>
       <Button variant="quiet" disabled={submission.pending} onPress={() => { clearPhoneVerification(); goBack('/(auth)/login'); }}>
-        Change mobile number
+        Change Mobile Number
       </Button>
+      <View aria-hidden style={styles.art}>
+        <View style={styles.artGlow}>
+          <View style={styles.artShield}><Icon name="shield-check" size={46} color={colors.onTeal} /></View>
+        </View>
+        <Text style={styles.artNote}>Your code keeps your Kezza account secure.</Text>
+      </View>
     </AuthLayout>
   );
+}
+
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    resend: { color: colors.inkMuted, fontSize: 14, textAlign: 'center' },
+    resendTime: { color: colors.ink, fontWeight: '800', fontVariant: ['tabular-nums'] },
+    art: { alignItems: 'center', gap: Space.md, paddingTop: Space.sm },
+    artGlow: { width: 112, height: 112, borderRadius: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softTeal },
+    artShield: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.teal },
+    artNote: { color: colors.inkMuted, fontSize: 12, textAlign: 'center' },
+  });
 }

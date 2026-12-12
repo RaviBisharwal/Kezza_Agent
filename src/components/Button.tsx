@@ -10,17 +10,19 @@ export function Button({ children, onPress, loading = false, disabled = false, v
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: 'primary' | 'secondary' | 'quiet' | 'soft';
+  /** `inverse` is a quiet button with light text, for dark backgrounds such as the admin access screen. */
+  variant?: 'primary' | 'secondary' | 'quiet' | 'soft' | 'inverse';
   icon?: 'add' | 'forward';
 }>) {
   const mobile = useMobileControls();
   const secondary = variant === 'secondary';
   const quiet = variant === 'quiet';
   const soft = variant === 'soft';
+  const inverse = variant === 'inverse';
   const accentLabel = variant !== 'primary';
   const inactive = disabled || loading;
   const colors = useAppColors();
-  const foreground = accentLabel ? colors.tealDark : colors.onTeal;
+  const foreground = inverse ? colors.onCard : accentLabel ? colors.tealDark : colors.onTeal;
   const styles = createStyles(colors);
   return (
     <Pressable
@@ -39,12 +41,12 @@ export function Button({ children, onPress, loading = false, disabled = false, v
         <PressMotion pressed={pressed && !inactive} style={[
           styles.button,
           secondary && styles.secondary,
-          quiet && styles.quiet,
+          (quiet || inverse) && styles.quiet,
           soft && styles.soft,
           mobile && styles.mobileButton,
-          mobile && (quiet || soft) && styles.mobileTextButton,
-          hovered && accentLabel && !inactive && styles.hovered,
-          pressed && (mobile && accentLabel ? styles.mobilePressed : styles.pressed),
+          mobile && (quiet || soft || inverse) && styles.mobileTextButton,
+          hovered && accentLabel && !inactive && (inverse ? styles.inverseHovered : styles.hovered),
+          pressed && (inverse ? styles.inversePressed : mobile && accentLabel ? styles.mobilePressed : styles.pressed),
         ]}>
           {loading ? <ActivityIndicator color={foreground} /> : (
             <>
@@ -76,6 +78,8 @@ function createStyles(colors: ThemeColors) { return StyleSheet.create({
   quiet: { backgroundColor: 'transparent' },
   soft: { backgroundColor: colors.softTeal },
   hovered: { backgroundColor: colors.subtle },
+  inverseHovered: { backgroundColor: 'rgba(255,255,255,0.08)' },
+  inversePressed: { backgroundColor: 'rgba(255,255,255,0.14)' },
   focused: { zIndex: 1, outlineColor: colors.focus, outlineWidth: 2, outlineStyle: 'solid', outlineOffset: 2 },
   disabled: { opacity: 0.5 },
   pressed: { opacity: 0.84 },

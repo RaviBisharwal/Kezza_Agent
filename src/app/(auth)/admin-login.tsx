@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { Linking, Pressable, StyleSheet, Text } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { FormField } from '@/components/FormField';
 import { AuthLayout } from '@/components/AuthLayout';
-import { useAppColors, type ThemeColors } from '@/constants/theme';
+import { Icon } from '@/components/Icon';
+import { Radius, Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { useAdminLogin, useAuthSubmission } from '@/features/auth/hooks';
 import { AppError, getErrorMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth-store';
@@ -64,7 +65,7 @@ export default function AdminLoginScreen() {
   }
 
   return (
-    <AuthLayout variant="admin" title="Admin access" description="For authorized Kezza staff." backLabel="Mobile sign in">
+    <AuthLayout variant="admin" icon="shield" title="Admin Access" description="Secure login for authorized staff only." backLabel="Mobile sign in">
       <FormField
         label="Email address"
         value={email}
@@ -73,6 +74,8 @@ export default function AdminLoginScreen() {
         keyboardType="email-address"
         autoComplete="email"
         autoCapitalize="none"
+        leadingIcon="mail"
+        inverse
       />
 
       <FormField
@@ -82,14 +85,17 @@ export default function AdminLoginScreen() {
         placeholder="••••••••"
         autoComplete="current-password"
         secureTextEntry={!showPassword}
+        leadingIcon="lock"
+        inverse
         rightElement={
           <Pressable
             onPress={() => setShowPassword((visible) => !visible)}
             accessibilityRole="button"
             accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-            hitSlop={8}
+            hitSlop={10}
+            style={({ pressed }) => [styles.passwordToggle, pressed && styles.passwordTogglePressed]}
           >
-            <Text style={styles.passwordToggle}>{showPassword ? 'Hide' : 'Show'}</Text>
+            <Icon name={showPassword ? 'eye-off' : 'eye'} size={19} color={colors.inkMuted} />
           </Pressable>
         }
       />
@@ -101,11 +107,13 @@ export default function AdminLoginScreen() {
         placeholder="6-digit code"
         keyboardType="number-pad"
         maxLength={6}
+        leadingIcon="key"
+        inverse
       />
 
       {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
-      <Button onPress={submit} icon="forward" loading={submission.pending}>Sign in to admin panel</Button>
-      <Button variant="quiet" onPress={() => setShowRecovery((open) => !open)}>Forgot password?</Button>
+      <Button onPress={submit} icon="forward" loading={submission.pending}>Log in to Admin Panel</Button>
+      <Button variant="inverse" onPress={() => setShowRecovery((open) => !open)}>Forgot password?</Button>
       {showRecovery ? (
         <InlineNotice>Contact your Kezza account administrator to verify your identity and reset your password.{' '}
           <Text accessibilityRole="link" style={styles.recoveryLink} onPress={() => {
@@ -113,11 +121,24 @@ export default function AdminLoginScreen() {
           }}>Email Kezza support</Text>
         </InlineNotice>
       ) : null}
+      <View style={styles.access}>
+        <View style={styles.accessIcon}><Icon name="users" size={18} color={colors.onCard} /></View>
+        <View style={styles.accessCopy}>
+          <Text style={styles.accessTitle}>Role-based access</Text>
+          <Text style={styles.accessText}>This page is for administrator accounts. Clinic staff who sign in with a mobile number use mobile sign-in instead.</Text>
+        </View>
+      </View>
     </AuthLayout>
   );
 }
 
 function createStyles(colors: ThemeColors) { return StyleSheet.create({
-  passwordToggle: { color: colors.tealDark, fontSize: 13, fontWeight: '700' },
+  passwordToggle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  passwordTogglePressed: { backgroundColor: colors.subtle },
   recoveryLink: { textDecorationLine: 'underline' },
+  access: { flexDirection: 'row', gap: Space.md, padding: Space.md, borderRadius: Radius.panel, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', backgroundColor: 'rgba(255,255,255,0.08)' },
+  accessIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
+  accessCopy: { flex: 1, gap: 2 },
+  accessTitle: { color: colors.onCard, fontSize: 14, fontWeight: '700' },
+  accessText: { color: colors.onCardMuted, fontSize: 13, lineHeight: 18 },
 }); }

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Reveal } from '@/components/Reveal';
 import { useAppColors } from '@/constants/theme';
@@ -48,10 +49,16 @@ export function AdminOverviewContent({ overview, branches, ready, filtered, onVi
 
 function KeyMetrics({ data }: { data: AdminOverview }) {
   const colors = useAppColors();
-  const { width } = useWindowDimensions();
-  const wide = width >= 680;
+  const { fontScale } = useWindowDimensions();
+  const [bandWidth, setBandWidth] = useState(0);
+  const wide = bandWidth >= 680 * Math.max(1, fontScale);
   const exactRevenue = formatMoney(data.verified_payments_minor_units, data.currency);
-  const headlineRevenue = exactRevenue.length > 10 ? formatMoney(data.verified_payments_minor_units, data.currency, 'compact') : exactRevenue;
+  // Two tiles share a row on phones; below about 310 px of band (or with a larger font) a 10-character
+  // amount such as ₹99,999.00 no longer fits on one line, so the headline uses the short form.
+  const narrowTiles = bandWidth > 0 && bandWidth < 310 * Math.max(1, fontScale);
+  const headlineRevenue = exactRevenue.length > (narrowTiles ? 8 : 10)
+    ? formatMoney(data.verified_payments_minor_units, data.currency, 'compact')
+    : exactRevenue;
   const metrics = [
     { label: 'Verified revenue', value: headlineRevenue, caption: headlineRevenue === exactRevenue ? null : exactRevenue },
     { label: 'Total referrals', value: number.format(data.total_referrals), caption: `${number.format(data.open_referrals)} open` },
@@ -60,7 +67,12 @@ function KeyMetrics({ data }: { data: AdminOverview }) {
   ];
 
   return (
-    <View role="group" accessibilityLabel="Key clinic metrics" style={[styles.metricBand, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+    <View
+      role="group"
+      accessibilityLabel="Key clinic metrics"
+      onLayout={({ nativeEvent }) => setBandWidth(nativeEvent.layout.width)}
+      style={[styles.metricBand, { backgroundColor: colors.surface, borderColor: colors.line }]}
+    >
       {metrics.map((metric, index) => (
         <View key={metric.label} style={[
           styles.metricCell,
@@ -70,7 +82,7 @@ function KeyMetrics({ data }: { data: AdminOverview }) {
           !wide && index > 1 && styles.metricHorizontalRule,
         ]}>
           <Text style={[styles.metricLabel, { color: colors.inkMuted }]}>{metric.label}</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.metricValue, !wide && styles.metricValueCompact, { color: colors.ink }]}>{metric.value}</Text>
+          <Text style={[styles.metricValue, !wide && styles.metricValueCompact, { color: colors.ink }]}>{metric.value}</Text>
           {metric.caption ? <Text style={[styles.caption, { color: colors.inkMuted }]}>{metric.caption}</Text> : null}
         </View>
       ))}
@@ -193,17 +205,16 @@ function AdditionalMetrics({ data }: { data: AdminOverview }) {
 }
 
 const styles = StyleSheet.create({
-  split: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' },
-  metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  split: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' },
+  metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' },
   metricBand: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   metricCell: { flexBasis: 0, flexGrow: 1, minWidth: 0, paddingHorizontal: 18, paddingVertical: 16, gap: 5 },
-  metricCellCompact: { flexBasis: '50%', flexGrow: 0, paddingHorizontal: 14 },
+  metricCellCompact: { flexBasis: '50%', flexGrow: 0, paddingHorizontal: 12, paddingVertical: 12 },
   metricVerticalRule: { borderLeftWidth: 1 },
   metricHorizontalRule: { borderTopWidth: 1 },
   metricLabel: { fontSize: 13, fontWeight: '600' },
   metricValue: { fontSize: 29, lineHeight: 36, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.7 },
-  // Two tiles share a phone-width row, so a 10-character amount such as ₹14,500.00 needs a smaller figure to stay on one line.
-  metricValueCompact: { fontSize: 24, lineHeight: 30, letterSpacing: -0.5 },
+  metricValueCompact: { fontSize: 23, lineHeight: 30, letterSpacing: -0.4 },
   caption: { fontSize: 12, lineHeight: 17 },
   chartPanel: { flexGrow: 2, flexShrink: 1, flexBasis: 440 },
   queuePanel: { flexGrow: 1, flexShrink: 1, flexBasis: 245 },

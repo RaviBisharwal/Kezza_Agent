@@ -39,7 +39,8 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     row: { flexDirection: 'row', gap: Space.sm },
     cell: { flex: 1, minWidth: 0, borderRadius: Radius.panel },
-    tile: { alignItems: 'center', gap: Space.sm, paddingVertical: Space.md, paddingHorizontal: Space.xs, minHeight: 92, borderRadius: Radius.panel, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+    // Fills the cell, so a two-line label never makes one tile taller than its neighbours.
+    tile: { flexGrow: 1, alignItems: 'center', gap: Space.sm, paddingVertical: Space.md, paddingHorizontal: Space.xs, minHeight: 92, borderRadius: Radius.panel, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
     pressed: { backgroundColor: colors.subtle },
     focused: { outlineColor: colors.focus, outlineWidth: 2, outlineStyle: 'solid', outlineOffset: 2 },
     disabled: { opacity: 0.5 },

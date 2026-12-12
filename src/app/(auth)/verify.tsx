@@ -109,6 +109,7 @@ export default function VerifyScreen() {
         label="Verification code"
         value={code}
         onChangeText={(value) => { setCode(value.replace(/\D/g, '').slice(0, 6)); setError(''); setNotice(''); }}
+        placeholder="6-digit code"
         keyboardType="number-pad"
         segments={6}
         maxLength={6}

@@ -7,6 +7,7 @@ import { FormField } from '@/components/FormField';
 import { useAppColors } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
+import { useAppointmentClock } from '@/features/patient/hooks';
 import { AdminAction, AdminPanel, AdminQueryError, AdminState } from './AdminUI';
 
 type StaffRole = 'branch_admin' | 'receptionist' | 'doctor';
@@ -94,6 +95,7 @@ function Branches({ branches, selected, select, allowAll = false }: {
 
 function Visits({ access, run, busy }: PanelProps) {
   const colors = useAppColors();
+  const now = useAppointmentClock();
   const [branch, setBranch] = useState('');
   const [status, setStatus] = useState<Status | ''>('');
   const [rescheduling, setRescheduling] = useState<Visit | null>(null);
@@ -125,7 +127,7 @@ function Visits({ access, run, busy }: PanelProps) {
       {visits.data?.length === 0 ? <AdminState title="No appointments match these filters" /> : null}
       {visits.data?.map((visit) => {
         const open = !['completed', 'cancelled'].includes(visit.status);
-        const future = Date.parse(visit.starts_at) > Date.now();
+        const future = Date.parse(visit.starts_at) > now;
         const canComplete = access.super_admin || access.memberships.some((grant) => grant.branch_id === visit.branch_id && (grant.role === 'branch_admin' || grant.doctor_id === visit.doctor_id));
         return (
           <View key={visit.id} style={[styles.record, { borderColor: colors.line }]}>
@@ -191,10 +193,10 @@ function Doctors({ access, run, busy }: PanelProps) {
         {doctor ? <Text style={{ color: colors.inkMuted }}>{doctor.specialization} · {doctor.is_active ? 'Active' : 'Inactive'}</Text> : null}
         {canSchedule ? (
           <View style={styles.stack}>
-            <FormField label="Consultation date (YYYY-MM-DD)" value={date} onChangeText={setDate} maxLength={10} />
+            <FormField label="Consultation date (YYYY-MM-DD)" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" maxLength={10} />
             <View style={styles.row}>
-              <View style={styles.field}><FormField label="Start time IST (HH:MM)" value={start} onChangeText={setStart} maxLength={5} /></View>
-              <View style={styles.field}><FormField label="End time IST (HH:MM)" value={end} onChangeText={setEnd} maxLength={5} /></View>
+              <View style={styles.field}><FormField label="Start time IST (HH:MM)" value={start} onChangeText={setStart} placeholder="09:30" maxLength={5} /></View>
+              <View style={styles.field}><FormField label="End time IST (HH:MM)" value={end} onChangeText={setEnd} placeholder="10:00" maxLength={5} /></View>
             </View>
             <AdminAction label="Add consultation slot" primary disabled={busy || !validTime} onPress={() => run({
               path: `/admin/doctors/${doctor.id}/slots`, method: 'post', data: { starts_at: isoTime(start), ends_at: isoTime(end) }, message: 'Consultation slot added.',
@@ -205,8 +207,8 @@ function Doctors({ access, run, busy }: PanelProps) {
       {branches.length ? (
         <AdminPanel title="Add doctor">
           <Branches branches={branches} selected={branchId} select={setBranchId} />
-          <FormField label="Doctor name" value={name} onChangeText={setName} maxLength={150} />
-          <FormField label="Specialization" value={specialization} onChangeText={setSpecialization} maxLength={120} />
+          <FormField label="Doctor name" value={name} onChangeText={setName} placeholder="Doctor's full name" maxLength={150} />
+          <FormField label="Specialization" value={specialization} onChangeText={setSpecialization} placeholder="e.g. Dermatology" maxLength={120} />
           <AdminAction label="Add doctor" primary disabled={busy || !branchId || !name.trim() || !specialization.trim()} onPress={() => run({
             path: '/admin/doctors', method: 'post', data: { branch_id: branchId, name, specialization }, message: 'Doctor added.',
           })} />
@@ -232,7 +234,7 @@ function StaffAccess({ access, run, busy }: PanelProps) {
 
   return (
     <AdminPanel title="Clinical staff access">
-      <FormField label="Staff account ID" value={userId} onChangeText={setUserId} maxLength={36} />
+      <FormField label="Staff account ID" value={userId} onChangeText={setUserId} placeholder="Account ID (UUID)" maxLength={36} />
       <Branches branches={access.branches} selected={branchId} select={(id) => { setBranchId(id); setDoctorId(''); }} />
       <View style={styles.row}>{staffRoles.map((option) => (
         <AdminAction key={option.value} label={option.name} primary={role === option.value} onPress={() => setRole(option.value)} compact />

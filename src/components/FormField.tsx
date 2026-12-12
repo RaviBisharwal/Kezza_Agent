@@ -77,7 +77,7 @@ function createStyles(colors: ThemeColors) { return StyleSheet.create({
   segments: { flexDirection: 'row', gap: Space.xs + 2 },
   segment: { flex: 1, minHeight: 51, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.subtle, borderWidth: 1, borderColor: colors.line, borderRadius: Radius.control },
   segmentText: { fontSize: 20, fontWeight: '700', color: colors.ink },
-  segmentInput: { ...StyleSheet.absoluteFillObject, opacity: 0.01 },
+  segmentInput: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0.01 },
   inputContainer: { position: 'relative', justifyContent: 'center' },
   input: { minHeight: 48, borderRadius: Radius.control, borderWidth: 1, borderColor: colors.inputLine, backgroundColor: colors.surface, paddingHorizontal: Space.md, color: colors.ink, fontSize: 16, ...Platform.select({ web: { outlineWidth: 0 } }) },
   compact: { minHeight: 42, fontSize: 14 },

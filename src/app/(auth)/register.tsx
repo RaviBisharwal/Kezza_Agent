@@ -63,7 +63,7 @@ export default function RegisterScreen() {
         ))}
       </View> : null}
       <FormField label="Full name" value={name} onChangeText={setName} placeholder="Enter your full name" autoCapitalize="words" maxLength={150} />
-      <FormField label="Referral code (optional)" value={referralCode} onChangeText={setReferralCode} autoCapitalize="characters" maxLength={40} />
+      <FormField label="Referral code (optional)" value={referralCode} onChangeText={setReferralCode} placeholder="AGT-XXXXXX" autoCapitalize="characters" maxLength={40} />
       {invitation && role === 'patient' ? <Button variant="quiet" onPress={() => { clearPatientInvitation(); setInvitation(null); setError(''); }}>Remove patient invitation</Button> : null}
       <Text style={styles.note}>Verified mobile number ends in {phone.slice(-4)}.</Text>
       {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}

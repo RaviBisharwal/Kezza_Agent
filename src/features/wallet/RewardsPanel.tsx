@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { Card } from '@/components/Screen';
 import { GlassDisclosure } from '@/components/GlassDisclosure';
+import { ProgressBar } from '@/components/ProgressBar';
 import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -55,9 +56,7 @@ export function RewardsSummary({ wallet, compact = false, onOpenWallet }: {
         {hasLegacyTreatmentRewards ? (
           <>
             <Text style={styles.detail}>{amount(remainingTreatmentCoins)} treatment coins available from past rewards</Text>
-            <View style={styles.track} accessibilityRole="progressbar" accessibilityLabel="Progress toward next treatment reward claim" accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}>
-              <View style={[styles.fill, { width: `${fraction * 100}%` }]} />
-            </View>
+            <ProgressBar value={fraction} label="Progress toward next treatment reward claim" />
             <Text style={styles.detail}>{data.claimable_blocks > 0
               ? `${data.claimable_blocks} ${data.claimable_blocks === 1 ? 'claim' : 'claims'} available`
               : `${amount(data.threshold_coin_hundredths - data.treatment_coin_hundredths)} treatment coins to your next claim`}</Text>
@@ -170,8 +169,6 @@ function makeStyles(colors: ThemeColors) { return StyleSheet.create({
   value: { fontSize: 15, fontWeight: '600', color: colors.ink },
   heading: { fontSize: 16, fontWeight: '700', color: colors.ink },
   label: { fontSize: 13, fontWeight: '500', color: colors.inkMuted },
-  track: { height: 6, borderRadius: 3, backgroundColor: colors.softTeal, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: colors.tealDark },
   detail: { color: colors.ink, fontSize: 14, lineHeight: 20 },
   pending: { color: colors.inkMuted, fontSize: 13, lineHeight: 19 },
   muted: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },

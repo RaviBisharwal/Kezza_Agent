@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type PressableStateCallbackType } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { PressMotion, useMobileControls } from '@/components/PressMotion';
 import { Radius, useAppColors, Space, type ThemeColors } from '@/constants/theme';
 
@@ -47,14 +48,9 @@ export function Button({ children, onPress, loading = false, disabled = false, v
         ]}>
           {loading ? <ActivityIndicator color={foreground} /> : (
             <>
-              {icon === 'add' ? (
-                <View aria-hidden style={styles.addIcon}>
-                  <View style={[styles.addHorizontal, { backgroundColor: foreground }]} />
-                  <View style={[styles.addVertical, { backgroundColor: foreground }]} />
-                </View>
-              ) : null}
+              {icon === 'add' ? <Icon name="plus" size={18} color={foreground} /> : null}
               <Text style={[styles.label, { color: foreground }]}>{children}</Text>
-              {icon === 'forward' ? <View aria-hidden style={[styles.forwardIcon, { borderColor: foreground }]} /> : null}
+              {icon === 'forward' ? <Icon name="arrow-right" size={18} color={foreground} /> : null}
             </>
           )}
         </PressMotion>
@@ -85,10 +81,6 @@ function createStyles(colors: ThemeColors) { return StyleSheet.create({
   pressed: { opacity: 0.84 },
   mobilePressed: { backgroundColor: colors.softTeal, opacity: 0.78 },
   label: { flexShrink: 1, fontSize: 14, fontWeight: '700', textAlign: 'center' },
-  addIcon: { width: 15, height: 15, justifyContent: 'center', alignItems: 'center' },
-  addHorizontal: { position: 'absolute', width: 12, height: 1.5, borderRadius: 1 },
-  addVertical: { position: 'absolute', width: 1.5, height: 12, borderRadius: 1 },
-  forwardIcon: { width: 6, height: 6, borderTopWidth: 1.5, borderRightWidth: 1.5, transform: [{ rotate: '45deg' }], marginEnd: 2 },
   notice: { padding: Space.md, borderRadius: Radius.control, borderStartWidth: 3 },
   noticeText: { fontSize: 13, lineHeight: 19, fontWeight: '600' },
 }); }

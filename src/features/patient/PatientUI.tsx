@@ -1,5 +1,7 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
+import { CoinCard } from '@/components/CoinCard';
+import { Skeleton } from '@/components/Skeleton';
 import { Card } from '@/components/Screen';
 import { Radius, Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
@@ -28,7 +30,15 @@ export function formatSlot(startsAt: string) {
 export function PatientLoading({ label }: { label: string }) {
   const colors = useAppColors();
   const styles = createStyles(colors);
-  return <Card style={styles.row}><ActivityIndicator color={colors.tealDark} /><Text style={styles.muted}>{label}</Text></Card>;
+  return (
+    <Card style={styles.loading}>
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={styles.grow}>
+        <Skeleton width="38%" height={12} />
+        <Skeleton width="64%" height={24} />
+        <Skeleton width="52%" height={12} />
+      </View>
+    </Card>
+  );
 }
 
 export function PatientError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
@@ -46,20 +56,14 @@ export function PatientBalance({ points, credit, currency, onOpen }: {
   currency: string;
   onOpen?: () => void;
 }) {
-  const colors = useAppColors();
-  const styles = createStyles(colors);
   return (
-    <Card style={styles.balanceCard}>
-      <View style={styles.row}>
-        <View aria-hidden style={styles.coin}><Text style={styles.coinMark}>K</Text></View>
-        <View style={styles.balanceText}>
-          <Text style={styles.onBalance}>Available Kezza Coins</Text>
-          <Text style={styles.balanceNumber}>{formatPoints(points)}</Text>
-          <Text style={styles.onBalance}>{formatMoney(credit, currency)} treatment credit</Text>
-        </View>
-      </View>
-      {onOpen ? <Button variant="secondary" icon="forward" onPress={onOpen}>View wallet</Button> : null}
-    </Card>
+    <CoinCard
+      title="Your Kezza Coins"
+      value={formatPoints(points)}
+      caption={`${formatMoney(credit, currency)} treatment credit`}
+      onPress={onOpen}
+      actionLabel="Opens your wallet"
+    />
   );
 }
 
@@ -121,12 +125,7 @@ function createStyles(colors: ThemeColors) {
     title: { color: colors.ink, fontSize: 16, fontWeight: '700' },
     entryTitle: { color: colors.ink, fontSize: 14, fontWeight: '700' },
     entry: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: Space.md },
-    balanceCard: { backgroundColor: colors.sidebar, borderColor: colors.sidebarLine, borderRadius: Radius.panel + 4 },
-    balanceText: { flex: 1, gap: Space.xs, minWidth: 0 },
-    balanceNumber: { color: colors.sidebarInk, fontSize: 31, fontWeight: '800', fontVariant: ['tabular-nums'] },
-    onBalance: { color: colors.sidebarInk, fontSize: 13 },
-    coin: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#E7BE5C', borderWidth: 2, borderColor: '#F5DB8A', alignItems: 'center', justifyContent: 'center' },
-    coinMark: { color: '#432A0B', fontSize: 22, fontWeight: '800' },
+    loading: { paddingVertical: Space.lg },
     badge: { textTransform: 'capitalize', fontSize: 11, fontWeight: '700', paddingHorizontal: Space.sm, paddingVertical: Space.xs, borderRadius: Radius.control },
   });
 }

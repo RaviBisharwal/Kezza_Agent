@@ -11,7 +11,7 @@ from app.models.agent import Agent
 from app.schemas.single_line_text import SingleLineText
 from app.services.access_control import get_session_agent
 from app.services.admin_service import list_admin_agents
-from app.services.agent_points import PointResetConflict, THRESHOLD_HUNDREDTHS, point_cycle_snapshot, reset_point_cycle
+from app.services.agent_points import PointResetConflict, point_cycle_snapshot, reset_point_cycle
 from app.services.agent_reward_service import (
     claim_agent_reward,
     get_agent_rewards,
@@ -41,7 +41,7 @@ class GrantPoints(RequestId):
 
 class ResetPointCycle(RequestId):
     reason: SingleLineText = Field(min_length=3, max_length=255)
-    expected_current_hundredths: int = Field(strict=True, gt=0, lt=THRESHOLD_HUNDREDTHS)
+    expected_current_hundredths: int = Field(strict=True, gt=0, le=9_000_000_000_000_000)
     expected_version: int = Field(strict=True, ge=0, le=2_147_483_647)
 
 

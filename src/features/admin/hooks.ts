@@ -5,7 +5,7 @@ import { parseReferralDate } from '@/features/referrals/dates';
 import { isReferralBranch, referralKeys } from '@/features/referrals/hooks';
 import type { ReferralBranch } from '@/features/referrals/types';
 import { isPointCycle } from '@/features/wallet/hooks';
-import type { AdminAgent, AdminOverview, AdminPatient, AdminReferral, AgentPointCycleDetail, AgentPointCycleRow, ApprovalResponse, BatchApprovalResponse, BranchFinancial, PatientRedemption, PatientRedemptionReceipt, PatientRedemptions, PatientTreatment, PendingCommission, PointResetRecord, PointResetRequest, RedemptionRules, ReferralRecordChanges, ReferralTreatmentReceipt } from './types';
+import type { AdminAgent, AdminOverview, AdminPatient, AdminReferral, AgentPointCycleDetail, AgentPointCycleRow, AgentPointGrantRequest, ApprovalResponse, BatchApprovalResponse, BranchFinancial, PatientRedemption, PatientRedemptionReceipt, PatientRedemptions, PatientTreatment, PendingCommission, PointResetRecord, PointResetRequest, RedemptionRules, ReferralRecordChanges, ReferralTreatmentReceipt } from './types';
 
 export type AdminReportFilters = { startDate?: string; endDate?: string; agentId?: string; treatment?: string; ready?: boolean; live?: boolean };
 export const ADMIN_LIVE_REFRESH_MS = 5_000;
@@ -254,7 +254,7 @@ export function useCorrectReferralPayment() {
       await qc.cancelQueries({ queryKey: ['admin', 'referrals'] });
       qc.setQueryData<AdminReferral[]>(['admin', 'referrals'], (referrals) => referrals?.map((referral) =>
         referral.referral_id === referralId ? { ...referral, treatment: receipt } : referral));
-      for (const key of ['referrals', 'branches', 'overview', 'patients', 'commissions']) {
+      for (const key of ['referrals', 'branches', 'overview', 'patients', 'commissions', 'agent-point-cycles', 'agent-point-cycle']) {
         void qc.invalidateQueries({ queryKey: ['admin', key] });
       }
       void qc.invalidateQueries({ queryKey: ['agent-rewards'] });
@@ -282,7 +282,7 @@ export function useRecordReferralTreatment() {
           ? { ...referral, treatment: receipt, status: receipt.status === 'verified' ? 'converted' : referral.status }
           : referral
       )));
-      for (const key of ['referrals', 'branches', 'overview', 'patients', 'commissions']) {
+      for (const key of ['referrals', 'branches', 'overview', 'patients', 'commissions', 'agent-point-cycles', 'agent-point-cycle']) {
         void qc.invalidateQueries({ queryKey: ['admin', key] });
       }
       void qc.invalidateQueries({ queryKey: ['agent-rewards'] });
@@ -428,6 +428,8 @@ export function useApproveCommission() {
       void qc.invalidateQueries({ queryKey: ['admin', 'commissions'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'overview'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'branches'] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycles'] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycle'] });
       void qc.invalidateQueries({ queryKey: ['agent-earnings'] });
       void qc.invalidateQueries({ queryKey: ['agent-rewards'] });
     },
@@ -454,6 +456,8 @@ export function useApproveCommissionBatch() {
       void qc.invalidateQueries({ queryKey: ['admin', 'commissions'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'overview'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'branches'] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycles'] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycle'] });
       void qc.invalidateQueries({ queryKey: ['agent-earnings'] });
       void qc.invalidateQueries({ queryKey: ['agent-rewards'] });
     },
@@ -475,6 +479,9 @@ export function useAgentPointCycles(query: string, page: number, pageSize: numbe
   return useQuery<AgentPointCycleRow[]>({
     queryKey: ['admin', 'agent-point-cycles', query, page],
     placeholderData: keepPreviousData,
+    staleTime: ADMIN_LIVE_REFRESH_MS,
+    refetchOnWindowFocus: true,
+    refetchInterval: ADMIN_LIVE_REFRESH_MS,
     queryFn: async ({ signal }) => {
       const { data } = await api.get<unknown>('/admin/rewards/agents/point-cycles', {
         signal, params: { query: query || undefined, limit: pageSize + 1, offset: page * pageSize },
@@ -489,6 +496,9 @@ export function useAgentPointCycles(query: string, page: number, pageSize: numbe
 export function useAgentPointCycle(agentId: string) {
   return useQuery<AgentPointCycleDetail>({
     queryKey: ['admin', 'agent-point-cycle', agentId],
+    staleTime: ADMIN_LIVE_REFRESH_MS,
+    refetchOnWindowFocus: true,
+    refetchInterval: ADMIN_LIVE_REFRESH_MS,
     queryFn: async ({ signal }) => {
       const { data } = await api.get<unknown>(`/admin/rewards/agents/${agentId}/point-cycle`, { signal });
       const history = (data as { history?: unknown } | null)?.history;
@@ -504,11 +514,27 @@ export function useResetPointCycle(agentId: string) {
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycle', agentId] });
     void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycles'] });
+    void qc.invalidateQueries({ queryKey: ['agent-rewards'] });
   };
   return useMutation<unknown, Error, PointResetRequest>({
     mutationFn: async (request) => (await api.post<unknown>(`/admin/rewards/agents/${agentId}/point-cycle/reset`, request)).data,
     onSuccess: refresh,
     // A refusal means the balance moved since the review: show the admin the current figures.
+    onError: (error) => { if (isAxiosError(error) && error.response?.status === 409) refresh(); },
+  });
+}
+
+// The request id makes a retried confirmation return the first receipt instead of crediting twice.
+export function useGrantAgentPoints(agentId: string) {
+  const qc = useQueryClient();
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycle', agentId] });
+    void qc.invalidateQueries({ queryKey: ['admin', 'agent-point-cycles'] });
+    void qc.invalidateQueries({ queryKey: ['agent-rewards'] });
+  };
+  return useMutation<unknown, Error, AgentPointGrantRequest>({
+    mutationFn: async (request) => (await api.post<unknown>(`/admin/rewards/agents/${agentId}/points`, request)).data,
+    onSuccess: refresh,
     onError: (error) => { if (isAxiosError(error) && error.response?.status === 409) refresh(); },
   });
 }

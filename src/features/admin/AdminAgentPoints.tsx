@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { InlineNotice } from '@/components/Button';
 import { FormField } from '@/components/FormField';
@@ -8,8 +8,8 @@ import { Radius, Space, useAppColors } from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
 import { newRequestId } from '@/lib/request-id';
 import { AdminAction, AdminPanel, AdminQueryError, AdminState } from './AdminUI';
-import { useAgentPointCycle, useAgentPointCycles, useResetPointCycle } from './hooks';
-import type { AgentPointCycleRow, PointResetRecord, PointResetRequest } from './types';
+import { useAgentPointCycle, useAgentPointCycles, useGrantAgentPoints, useResetPointCycle } from './hooks';
+import type { AgentPointCycleRow, AgentPointGrantRequest, PointResetRecord, PointResetRequest } from './types';
 import type { PointCycle } from '@/features/wallet/types';
 
 const PAGE_SIZE = 20;
@@ -116,7 +116,7 @@ function AgentRow({ agent, selected, onPress }: { agent: AgentPointCycleRow; sel
         </View>
         <Text style={[styles.meta, { color: colors.inkMuted }]}>{meta}</Text>
       </View>
-      <ProgressBar value={cycle.current_hundredths / cycle.threshold_hundredths} label={`${agent.full_name} cycle progress`} height={4} />
+      <ProgressBar value={Math.min(1, cycle.current_hundredths / cycle.threshold_hundredths)} label={`${agent.full_name} cycle progress`} height={4} />
     </Pressable>
   );
 }
@@ -129,7 +129,9 @@ function AgentCycle({ agent }: { agent: AgentPointCycleRow }) {
   const [draft, setDraft] = useState<PointResetRequest | null>(null);
   const [cleared, setCleared] = useState<number | null>(null);
   const data = cycle.data;
-  const owed = data ? remaining(data) - (data.threshold_hundredths - data.current_hundredths) : 0;
+  const remainingPoints = data ? remaining(data) : 0;
+  const owed = data ? Math.max(0, remainingPoints - Math.max(0, data.threshold_hundredths - data.current_hundredths)) : 0;
+  const goalReached = data ? data.current_hundredths >= data.threshold_hundredths : false;
 
   function review() {
     if (!data || data.current_hundredths === 0 || reason.trim().length < 3) return;
@@ -175,8 +177,12 @@ function AgentCycle({ agent }: { agent: AgentPointCycleRow }) {
                 {points(data.current_hundredths)}
                 <Text style={[styles.heroOf, { color: colors.sidebarMuted }]}> of {points(data.threshold_hundredths)} points</Text>
               </Text>
-              <ProgressBar value={data.current_hundredths / data.threshold_hundredths} label="Current cycle progress" height={8} onDark />
-              <Text style={[styles.heroNote, { color: colors.sidebarInk }]}>{points(remaining(data))} points to complete this cycle</Text>
+              <ProgressBar value={Math.min(1, data.current_hundredths / data.threshold_hundredths)} label="Current cycle progress" height={8} onDark />
+              <Text style={[styles.heroNote, { color: colors.sidebarInk }]}>
+                {remainingPoints === 0
+                  ? 'Target of 1,00,000 points reached · ready to reset'
+                  : `${points(remainingPoints)} points to complete this cycle`}
+              </Text>
               {owed > 0 ? (
                 <Text style={[styles.heroNote, { color: colors.sidebarMuted }]}>
                   Includes {points(owed)} points refunded or corrected after the last completed cycle.
@@ -195,9 +201,13 @@ function AgentCycle({ agent }: { agent: AgentPointCycleRow }) {
             ) : null}
             {data.current_hundredths > 0 ? (
               <View style={[styles.resetBox, { borderTopColor: colors.line }]}>
-                <Text accessibilityRole="header" style={[styles.subheading, { color: colors.ink }]}>Reset this cycle early</Text>
+                <Text accessibilityRole="header" style={[styles.subheading, { color: colors.ink }]}>
+                  {goalReached ? 'Reset completed cycle' : 'Reset this cycle early'}
+                </Text>
                 <Text style={[styles.body, { color: colors.inkMuted }]}>
-                  Sets the current cycle to 0. Lifetime points, wallet coins and commissions don’t change.
+                  {goalReached
+                    ? 'Marks the 1,00,000-point cycle complete and resets the current cycle to 0. Lifetime points, wallet coins and commissions don’t change.'
+                    : 'Sets the current cycle to 0. Lifetime points, wallet coins and commissions don’t change.'}
                 </Text>
                 {draft ? (
                   <>
@@ -229,13 +239,120 @@ function AgentCycle({ agent }: { agent: AgentPointCycleRow }) {
           </>
         ) : null}
       </AdminPanel>
+      <AgentPointsGrantPanel key={`grant-${agent.agent_id}`} agent={agent} />
       {data ? (
-        <AdminPanel title="Reset history" description="Automatic resets at 1,00,000 points and early resets by admins.">
+        <AdminPanel title="Reset history" description="Cycle resets recorded by administrators.">
           {data.history.length === 0 ? <AdminState title="No resets yet" /> : null}
           {data.history.map((row) => <HistoryRow key={row.id} row={row} />)}
         </AdminPanel>
       ) : null}
     </View>
+  );
+}
+
+function AgentPointsGrantPanel({ agent }: { agent: AgentPointCycleRow }) {
+  const colors = useAppColors();
+  const grant = useGrantAgentPoints(agent.agent_id);
+  const [pointsInput, setPointsInput] = useState('');
+  const [reason, setReason] = useState('');
+  const [draft, setDraft] = useState<AgentPointGrantRequest | null>(null);
+  const [granted, setGranted] = useState<number | null>(null);
+  const grantKey = useRef<{ points: number; reason: string; id: string } | null>(null);
+
+  const pointsValue = Number(pointsInput);
+  const trimmedReason = reason.trim();
+  const validPoints = /^\d+$/.test(pointsInput) && pointsValue >= 1 && pointsValue <= 1_000_000;
+  const canReview = validPoints && trimmedReason.length >= 3;
+
+  function review() {
+    if (!canReview) return;
+    grant.reset();
+    setGranted(null);
+    if (grantKey.current?.points !== pointsValue || grantKey.current.reason !== trimmedReason) {
+      grantKey.current = { points: pointsValue, reason: trimmedReason, id: newRequestId() };
+    }
+    setDraft({ request_id: grantKey.current.id, points: pointsValue, reason: trimmedReason });
+  }
+
+  function confirm() {
+    if (!draft) return;
+    grant.mutate(draft, {
+      onSuccess: () => {
+        grantKey.current = null;
+        setGranted(draft.points);
+        setDraft(null);
+        setPointsInput('');
+        setReason('');
+      },
+      onError: (error) => {
+        if (isAxiosError(error) && error.response?.status === 409) {
+          grantKey.current = null;
+          setDraft(null);
+        }
+      },
+    });
+  }
+
+  function cancel() {
+    setDraft(null);
+    grant.reset();
+  }
+
+  return (
+    <AdminPanel
+      title="Add reward points"
+      description="Update this agent’s reward points with an audit reason (super admin only)."
+    >
+      {granted !== null ? (
+        <InlineNotice tone="success">
+          Added {number.format(granted)} reward points to {agent.full_name}. Current cycle and lifetime points updated.
+        </InlineNotice>
+      ) : null}
+      {grant.isError ? (
+        <InlineNotice tone="error">
+          {getErrorMessage(grant.error, 'Could not add reward points. Try again.')}
+        </InlineNotice>
+      ) : null}
+      {draft ? (
+        <>
+          <InlineNotice>
+            Add {number.format(draft.points)} reward points to {agent.full_name} ({agent.agent_code})? Reason: “{draft.reason}”
+          </InlineNotice>
+          <View style={styles.actions}>
+            <AdminAction label="Cancel" onPress={cancel} disabled={grant.isPending} />
+            <AdminAction label={grant.isPending ? 'Adding…' : 'Confirm points'} onPress={confirm} disabled={grant.isPending} primary />
+          </View>
+        </>
+      ) : (
+        <>
+          <FormField
+            label="Points to add"
+            value={pointsInput}
+            onChangeText={setPointsInput}
+            placeholder="1–10,00,000"
+            keyboardType="number-pad"
+            maxLength={7}
+            editable={!grant.isPending}
+            compact
+          />
+          {pointsInput && !validPoints ? (
+            <Text style={[styles.meta, { color: colors.red }]}>Enter a whole number from 1 to 10,00,000.</Text>
+          ) : null}
+          <FormField
+            label="Audit reason"
+            value={reason}
+            onChangeText={setReason}
+            placeholder="For example, treatment bonus or adjustment"
+            maxLength={255}
+            editable={!grant.isPending}
+            compact
+          />
+          <View style={styles.actions}>
+            <AdminAction label="Review points" onPress={review} disabled={!canReview || grant.isPending} primary />
+          </View>
+        </>
+      )}
+    </AdminPanel>
   );
 }
 
@@ -253,7 +370,9 @@ function HistoryRow({ row }: { row: PointResetRecord }) {
   const colors = useAppColors();
   const title = row.kind === 'automatic'
     ? `Automatic reset · ${cyclesCompleted(row.completed_cycles)}`
-    : `Early reset by ${row.actor_name ?? 'an admin'}`;
+    : row.completed_cycles > 0
+      ? `Cycle reset by ${row.actor_name ?? 'an admin'} · ${cyclesCompleted(row.completed_cycles)}`
+      : `Early reset by ${row.actor_name ?? 'an admin'}`;
   return (
     <View style={[styles.historyRow, { borderTopColor: colors.line }]}>
       <Text style={[styles.name, { color: colors.ink }]}>{title}</Text>

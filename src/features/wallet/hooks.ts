@@ -86,14 +86,13 @@ function hasAmounts(value: Record<string, unknown>, names: readonly string[]) {
   return names.every((name) => Number.isSafeInteger(value[name]));
 }
 
-/** A 1,00,000-point cycle as the API reports it, in hundredths of a point. */
+/** An agent point cycle as the API reports it, in hundredths of a point. */
 export function isPointCycle(value: unknown): value is PointCycle {
   return isRecord(value)
     && hasAmounts(value, ['current_hundredths', 'threshold_hundredths', 'lifetime_hundredths', 'completed_cycles', 'version'])
     && (value.remaining_hundredths === undefined || Number.isSafeInteger(value.remaining_hundredths))
     && Number(value.threshold_hundredths) > 0
-    && Number(value.current_hundredths) >= 0
-    && Number(value.current_hundredths) < Number(value.threshold_hundredths);
+    && Number(value.current_hundredths) >= 0;
 }
 
 function isClaim(value: unknown): value is RewardClaim {

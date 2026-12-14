@@ -29,7 +29,7 @@ class AgentPointReset(Base):
                         name="ck_agent_point_reset_amounts"),
         CheckConstraint(
             "(kind = 'automatic' AND completed_cycles > 0 AND actor_user_id IS NULL AND request_id IS NULL AND reason IS NULL) OR "
-            "(kind = 'admin' AND completed_cycles = 0 AND after_hundredths = 0 AND actor_user_id IS NOT NULL AND request_id IS NOT NULL AND reason IS NOT NULL)",
+            "(kind = 'admin' AND completed_cycles >= 0 AND after_hundredths = 0 AND actor_user_id IS NOT NULL AND request_id IS NOT NULL AND reason IS NOT NULL)",
             name="ck_agent_point_reset_source",
         ),
     )

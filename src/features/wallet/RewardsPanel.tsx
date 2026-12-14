@@ -36,10 +36,10 @@ export function RewardsSummary({ wallet, compact = false, onOpenWallet }: {
   const hasLegacyTreatmentRewards = remainingTreatmentCoins > 0 || data.approved_treatment_minor_units > 0;
   const fraction = Math.max(0, Math.min(1, data.treatment_coin_hundredths / data.threshold_coin_hundredths));
   const cycle = data.point_cycle;
-  const progress = cycle ? cycle.current_hundredths / cycle.threshold_hundredths : 0;
-  const toComplete = cycle ? cycle.remaining_hundredths ?? cycle.threshold_hundredths - cycle.current_hundredths : 0;
-  // A refund after a completed cycle is earned back before the next cycle completes.
-  const owed = cycle ? toComplete - (cycle.threshold_hundredths - cycle.current_hundredths) : 0;
+  const progress = cycle ? Math.min(1, cycle.current_hundredths / cycle.threshold_hundredths) : 0;
+  const toComplete = cycle ? cycle.remaining_hundredths ?? Math.max(0, cycle.threshold_hundredths - cycle.current_hundredths) : 0;
+  // A refund after a reset is earned back before the next cycle completes.
+  const owed = cycle ? Math.max(0, toComplete - Math.max(0, cycle.threshold_hundredths - cycle.current_hundredths)) : 0;
   return (
     <Card style={styles.summaryCard}>
       <View style={[styles.total, styles.walletTotal]}>
@@ -50,7 +50,11 @@ export function RewardsSummary({ wallet, compact = false, onOpenWallet }: {
         </Text>
         {cycle ? <>
           <ProgressBar value={progress} label={`${amount(cycle.current_hundredths)} of ${amount(cycle.threshold_hundredths)} cycle points`} onDark />
-          <Text style={styles.walletHeading}>{amount(toComplete)} points to complete this cycle</Text>
+          <Text style={styles.walletHeading}>
+            {toComplete === 0
+              ? '1,00,000-point goal reached · ready for admin reset'
+              : `${amount(toComplete)} points to complete this cycle`}
+          </Text>
           {owed > 0 ? <Text style={styles.walletHeading}>Includes {amount(owed)} points refunded after your last completed cycle.</Text> : null}
         </> : null}
       </View>
@@ -69,6 +73,12 @@ export function RewardsSummary({ wallet, compact = false, onOpenWallet }: {
             <Text style={styles.balance}>{data.treatment_points == null ? '—' : coinNumber.format(data.treatment_points)}</Text>
             <Text style={styles.label}>Treatment points earned</Text>
           </View>
+          {data.manual_points > 0 ? (
+            <View style={styles.metric}>
+              <Text style={styles.balance}>{coinNumber.format(data.manual_points)}</Text>
+              <Text style={styles.label}>Admin points granted</Text>
+            </View>
+          ) : null}
         </View>
         {data.pending_treatment_points ? <Text style={styles.pending}>{coinNumber.format(data.pending_treatment_points)} treatment points pending approval</Text> : null}
         {hasLegacyTreatmentRewards ? (

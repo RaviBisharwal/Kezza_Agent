@@ -80,8 +80,8 @@ def _commission_tier(
     if tier:
         return tier.name, Decimal(tier.commission_percent), eligible_direct_agents
 
-    # Missing or disabled tier configuration must never inflate commission.
-    return "Base (1%)", Decimal("1.0000"), eligible_direct_agents
+    # Default to the 10% base rate when no custom rate or active tier applies.
+    return "Base (10%)", Decimal("10.0000"), eligible_direct_agents
 
 
 def _payment_amount_paise(amount_rupees: Decimal) -> int:

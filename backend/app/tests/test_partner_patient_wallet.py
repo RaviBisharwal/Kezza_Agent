@@ -89,7 +89,7 @@ def test_a_partner_referred_by_another_partner_still_earns_that_partner_commissi
 
     db_session.expire_all()
     commission = db_session.scalar(select(CommissionLedger))
-    assert commission is not None and commission.agent_id == referrer.id and commission.amount_minor_units == 20_000
+    assert commission is not None and commission.agent_id == referrer.id and commission.amount_minor_units == 200_000
     assert db_session.scalar(select(Patient).where(Patient.user_id == patient_user.id)) is not None
 
 

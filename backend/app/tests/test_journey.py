@@ -125,7 +125,7 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
 
     # Step 6: New referred payments earn a pending commission at the base rate.
     assert treatment_data["referral_converted"] is True
-    assert treatment_data["agent_commission_minor_units"] == 50_000
+    assert treatment_data["agent_commission_minor_units"] == 500_000
 
     # =========================================================================
     # Step 7: Both see their results!
@@ -140,7 +140,7 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     assert wallet_data["ledger"] == []
 
     wallet_url = "/api/v1/wallet/agent"
-    assert client.get(wallet_url, headers=agent_auth_headers).json()["pending_minor_units"] == 50_000
+    assert client.get(wallet_url, headers=agent_auth_headers).json()["pending_minor_units"] == 500_000
 
     admin_phone = "+919823330003"
     admin_user = User(
@@ -166,7 +166,8 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     assert pending_res.status_code == 200, pending_res.text
     review, = pending_res.json()
     assert review["treatment_amount_minor_units"] == 5_000_000
-    assert review["amount_minor_units"] == 50_000
+    assert review["amount_minor_units"] == 500_000
+    assert review["tier_percent"] == 10
     approval = client.post(
         f"/api/v1/admin/commissions/{review['commission_id']}/approve",
         headers=admin_headers,
@@ -174,7 +175,8 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     assert approval.status_code == 200, approval.text
     earnings = client.get(wallet_url, headers=agent_auth_headers).json()
     assert earnings["pending_minor_units"] == 0
-    assert earnings["approved_minor_units"] == 50_000 and earnings["paid_minor_units"] == 0
+    assert earnings["approved_minor_units"] == 500_000 and earnings["paid_minor_units"] == 0
+    assert earnings["tier_percent"] == 10 and earnings["commission_tier"] == "Base (10%)"
     assert client.get("/api/v1/admin/commissions/pending", headers=admin_headers).json() == []
 
     # 7c. Agent sees referral status converted
@@ -207,7 +209,7 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     )
     assert refund_res.status_code == 200, refund_res.text
     assert refund_res.json()["reversed_points"] == 0
-    assert refund_res.json()["reversed_commission_minor_units"] == 50_000
+    assert refund_res.json()["reversed_commission_minor_units"] == 500_000
 
     refunded_wallet = client.get(
         "/api/v1/wallet/patient",

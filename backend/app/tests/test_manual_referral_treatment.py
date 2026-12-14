@@ -58,12 +58,12 @@ def test_admin_treatment_awards_agent_points_and_commission_without_patient_coin
     assert commission["patient_name"] == lead_data["patient_name"]
     assert commission["branch_name"] == branch.name
     assert commission["treatment_amount_minor_units"] == 4_000_000
-    assert commission["tier_percent"] == 1 and commission["amount_minor_units"] == 40_000
+    assert commission["tier_percent"] == 10 and commission["amount_minor_units"] == 400_000
     assert client.get(commission_queue, headers=agent_headers).status_code == 403
     agent_wallet = "/api/v1/wallet/agent"
     agent_rewards = "/api/v1/wallet/agent/rewards"
     earnings = client.get(agent_wallet, headers=agent_headers).json()
-    assert earnings["pending_minor_units"] == 40_000 and earnings["ledger"][0]["treatment_points"] == 40_000
+    assert earnings["pending_minor_units"] == 400_000 and earnings["ledger"][0]["treatment_points"] == 40_000
     rewards = client.get(agent_rewards, headers=agent_headers).json()
     assert rewards["pending_treatment_points"] == 40_000 and rewards["total_earned_points"] == 100
     assert rewards["treatment_points"] == 0
@@ -114,7 +114,7 @@ def test_admin_treatment_awards_agent_points_and_commission_without_patient_coin
     refund = client.post(f"/api/v1/payments/{receipt['payment_id']}/refund", headers=VERIFY, json={"reason": "Clinic refunded payment"})
     assert refund.status_code == 200, refund.text
     assert refund.json()["reversed_points"] == 0
-    assert refund.json()["reversed_commission_minor_units"] == 40_000
+    assert refund.json()["reversed_commission_minor_units"] == 400_000
     assert client.post(url, headers=admin_headers, json=payload).json()["credit_status"] == "refunded"
     assert client.get("/api/v1/wallet/patient", headers=patient_headers).json()["total_points"] == 0
     earnings = client.get(agent_wallet, headers=agent_headers).json()
@@ -151,7 +151,7 @@ def test_signup_links_legacy_treatment_without_issuing_its_unissued_patient_coin
 
 def test_custom_agent_rate_and_approval_amount_guard(client, db_session):
     agent, admin = lead_accounts(db_session)
-    db_session.scalar(select(Agent)).treatment_commission_percent = 10
+    db_session.scalar(select(Agent)).treatment_commission_percent = 5
     db_session.commit()
 
     lead = client.post("/api/v1/referrals/lead", headers=agent, json=lead_payload())
@@ -163,17 +163,16 @@ def test_custom_agent_rate_and_approval_amount_guard(client, db_session):
     assert payment.status_code == 200, payment.text
     queue = "/api/v1/admin/commissions/pending"
     commission, = client.get(queue, headers=admin).json()
-    assert commission["tier_percent"] == 10 and commission["amount_minor_units"] == 1_000_000
+    assert commission["tier_percent"] == 5 and commission["amount_minor_units"] == 500_000
     approve = f"/api/v1/admin/commissions/{commission['commission_id']}/approve"
-    assert client.post(approve, headers=admin, json={"expected_amount_minor_units": 100_000}).status_code == 409
+    assert client.post(approve, headers=admin, json={"expected_amount_minor_units": 1_000_000}).status_code == 409
     assert client.get(queue, headers=admin).json() == [commission]
-    assert client.post(approve, headers=admin, json={"expected_amount_minor_units": 1_000_000}).status_code == 200
+    assert client.post(approve, headers=admin, json={"expected_amount_minor_units": 500_000}).status_code == 200
     assert client.get(queue, headers=admin).json() == []
 
 
 def test_admin_can_edit_referral_and_correct_pending_treatment_with_audit(client, db_session):
     agent, admin = lead_accounts(db_session)
-    db_session.scalar(select(Agent)).treatment_commission_percent = 10
     branch = Branch(code="EDIT", name="Edit Clinic", city="Jaipur")
     db_session.add(branch)
     db_session.commit()
@@ -237,3 +236,69 @@ def test_admin_can_edit_referral_and_correct_pending_treatment_with_audit(client
     db_session.commit()
     assert client.get("/api/v1/admin/referrals", headers=admin).json()[0]["treatment"]["can_edit"] is False
     assert client.patch(correction_path, headers=admin, json={**new_amount, "expected_amount_minor_units": 9_500_000}).status_code == 409
+
+
+def test_lead_plus_100k_treatment_earns_10_percent_and_fills_100k_point_cycle(client, db_session):
+    agent_headers, admin_headers = lead_accounts(db_session)
+    lead = client.post("/api/v1/referrals/lead", headers=agent_headers, json=lead_payload())
+    assert lead.status_code == 200, lead.text
+    referral_id = lead.json()["id"]
+    assert lead.json()["referral_points_awarded"] == 100
+
+    recorded = client.post(f"/api/v1/admin/referrals/{referral_id}/treatment", headers=admin_headers, json={
+        "amount_rupees": "100000.00", "request_id": referral_id,
+    })
+    assert recorded.status_code == 200, recorded.text
+    receipt = recorded.json()
+    assert receipt["commission_rate_percent"] == 10
+    assert receipt["commission_amount_minor_units"] == 1_000_000
+
+    commission, = client.get("/api/v1/admin/commissions/pending", headers=admin_headers).json()
+    assert commission["tier_name"] == "Base (10%)"
+    assert commission["tier_percent"] == 10
+    assert commission["amount_minor_units"] == 1_000_000
+
+    approved = client.post(f"/api/v1/admin/commissions/{commission['commission_id']}/approve", headers=admin_headers, json={
+        "expected_amount_minor_units": 1_000_000,
+    })
+    assert approved.status_code == 200, approved.text
+
+    earnings = client.get("/api/v1/wallet/agent", headers=agent_headers).json()
+    assert earnings["commission_tier"] == "Base (10%)"
+    assert earnings["tier_percent"] == 10
+    assert earnings["approved_minor_units"] == 1_000_000
+    assert earnings["ledger"][0]["treatment_points"] == 100_000
+
+    rewards = client.get("/api/v1/wallet/agent/rewards", headers=agent_headers).json()
+    assert rewards["treatment_points"] == 100_000
+    assert rewards["referral_points"] == 100
+    assert rewards["total_earned_points"] == 100_100
+    assert rewards["point_cycle"]["completed_cycles"] == 0
+    assert rewards["point_cycle"]["current_hundredths"] == 10_010_000
+    assert rewards["point_cycle"]["remaining_hundredths"] == 0
+    assert rewards["point_cycle"]["lifetime_hundredths"] == 10_010_000
+
+    # Super admin can also grant additional agent reward points, visibly increasing current cycle and lifetime totals.
+    admin_user = db_session.scalar(select(Agent).join(Referral, Referral.referring_agent_id == Agent.id))
+    agent_id = str(admin_user.id)
+    from app.models.user import User
+    db_session.scalar(select(User).where(User.role == "admin")).is_super_admin = True
+    db_session.commit()
+    grant = client.post(f"/api/v1/admin/rewards/agents/{agent_id}/points", headers=admin_headers, json={
+        "points": 500, "reason": "Treatment milestone bonus", "request_id": str(uuid4()),
+    })
+    assert grant.status_code == 200, grant.text
+    updated = client.get("/api/v1/wallet/agent/rewards", headers=agent_headers).json()
+    assert updated["manual_points"] == 500
+    assert updated["total_earned_points"] == 100_600
+    assert updated["point_cycle"]["current_hundredths"] == 10_060_000
+
+    reset = client.post(f"/api/v1/admin/rewards/agents/{agent_id}/point-cycle/reset", headers=admin_headers, json={
+        "request_id": str(uuid4()), "reason": "Cycle settled",
+        "expected_current_hundredths": 10_060_000, "expected_version": 0,
+    })
+    assert reset.status_code == 200, reset.text
+    after_reset = client.get("/api/v1/wallet/agent/rewards", headers=agent_headers).json()
+    assert after_reset["point_cycle"]["completed_cycles"] == 1
+    assert after_reset["point_cycle"]["current_hundredths"] == 0
+    assert after_reset["point_cycle"]["remaining_hundredths"] == 10_000_000

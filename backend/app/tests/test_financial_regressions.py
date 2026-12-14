@@ -249,3 +249,83 @@ def test_reconciliation_previews_and_queues_only_missing_commissions(client, db_
     assert commission.payment_id == payments[0].id and commission.agent_id == agent.id
     assert commission.amount_minor_units == 80_001 and commission.tier_percent == 2
     assert commission.eligible_direct_agents == 1 and commission.status == "pending"
+
+
+def test_base_10_percent_migration_upgrades_seeded_tiers_without_altering_history(db_session):
+    from decimal import Decimal
+    import importlib.util
+    from pathlib import Path
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from app.services.payment_service import _commission_tier
+
+    patient, agent, _, branch = financial_profiles(db_session)
+    agent.status = "active"
+    for index in range(10):
+        recruit = User(full_name=f"Direct Recruit {index}", phone_e164=f"+9198000001{index:02d}", role="agent")
+        db_session.add(recruit)
+        db_session.flush()
+        db_session.add(Agent(
+            user_id=recruit.id, agent_code=f"AGT-REC-{index}", sponsor_agent_id=agent.id, status="active",
+        ))
+
+    historical_payment = Payment(
+        patient_id=patient.id, branch_id=branch.id, payment_reference="historical-1pct",
+        treatment_name="Historical consultation", amount_minor_units=10_000_000, status="verified",
+    )
+    db_session.add(historical_payment)
+    db_session.flush()
+    historical_commission = CommissionLedger(
+        payment_id=historical_payment.id, agent_id=agent.id, tier_name="Base (1%)",
+        tier_percent=1, amount_minor_units=100_000, status="approved",
+    )
+    db_session.add(historical_commission)
+    db_session.add_all([
+        CommissionTier(
+            id=uuid.UUID("b7c1d4f2-a6e9-4a10-8000-000000000001"),
+            name="Base (1%)", min_eligible_direct_agents=0, commission_percent=1, is_active=True,
+        ),
+        CommissionTier(
+            id=uuid.UUID("b7c1d4f2-a6e9-4a10-8000-000000000002"),
+            name="Growth (2%)", min_eligible_direct_agents=4, commission_percent=2, is_active=True,
+        ),
+        CommissionTier(
+            id=uuid.UUID("b7c1d4f2-a6e9-4a10-8000-000000000003"),
+            name="Network (3%)", min_eligible_direct_agents=10, commission_percent=3, is_active=True,
+        ),
+    ])
+    db_session.flush()
+
+    migration_path = (
+        Path(__file__).resolve().parents[2]
+        / "migrations"
+        / "versions"
+        / "c4f8a91d2e30_update_base_commission_rate_to_10_percent.py"
+    )
+    spec = importlib.util.spec_from_file_location("migration_10_percent", migration_path)
+    migration = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(migration)
+
+    ctx = MigrationContext.configure(db_session.connection())
+    with Operations.context(ctx):
+        migration.upgrade()
+
+    db_session.expire_all()
+    tiers = {row.min_eligible_direct_agents: row for row in db_session.scalars(select(CommissionTier)).all()}
+    assert (tiers[0].name, tiers[0].commission_percent, tiers[0].is_active) == ("Base (10%)", Decimal("10.00000000"), True)
+    assert tiers[4].is_active is False and tiers[10].is_active is False
+    assert _commission_tier(agent.id, db_session) == ("Base (10%)", Decimal("10.00000000"), 10)
+
+    db_session.refresh(historical_commission)
+    assert (historical_commission.tier_name, historical_commission.tier_percent, historical_commission.amount_minor_units) == (
+        "Base (1%)", Decimal("1.00000000"), 100_000,
+    )
+
+    with Operations.context(ctx):
+        migration.downgrade()
+
+    db_session.expire_all()
+    tiers = {row.min_eligible_direct_agents: row for row in db_session.scalars(select(CommissionTier)).all()}
+    assert (tiers[0].name, tiers[0].commission_percent, tiers[0].is_active) == ("Base (1%)", Decimal("1.00000000"), True)
+    assert tiers[4].is_active is True and tiers[10].is_active is True

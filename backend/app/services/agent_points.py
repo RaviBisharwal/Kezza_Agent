@@ -107,11 +107,11 @@ def point_cycle_snapshot(agent_id: UUID, db: Session, *, history: bool = False) 
         func.coalesce(completed.scalar_subquery(), 0),
     )).one())
     delta = earnings - baseline
-    outstanding_cycles, remainder = divmod(max(0, delta), THRESHOLD_HUNDREDTHS)
+    current = max(0, delta)
     snapshot = {
-        "current_hundredths": remainder, "threshold_hundredths": THRESHOLD_HUNDREDTHS,
-        "remaining_hundredths": THRESHOLD_HUNDREDTHS - remainder + max(0, -delta),
-        "lifetime_hundredths": earnings, "completed_cycles": completed + outstanding_cycles,
+        "current_hundredths": current, "threshold_hundredths": THRESHOLD_HUNDREDTHS,
+        "remaining_hundredths": max(0, THRESHOLD_HUNDREDTHS - delta),
+        "lifetime_hundredths": earnings, "completed_cycles": completed,
         "version": version,
     }
     if history:
@@ -122,25 +122,9 @@ def point_cycle_snapshot(agent_id: UUID, db: Session, *, history: bool = False) 
     return snapshot
 
 
-def _save_automatic_reset(agent_id: UUID, total: int, latest: AgentPointReset | None, db: Session) -> AgentPointReset | None:
-    before = max(0, _point_delta(total, latest))
-    cycles, remainder = divmod(before, THRESHOLD_HUNDREDTHS)
-    if not cycles:
-        return latest
-    row = AgentPointReset(
-        agent_id=agent_id, sequence=latest.sequence + 1 if latest else 1, kind="automatic",
-        baseline_hundredths=total - remainder, before_hundredths=before,
-        after_hundredths=remainder, completed_cycles=cycles,
-    )
-    db.add(row)
-    return row
-
-
 def record_completed_cycles(agent_id: UUID, db: Session) -> None:
-    """Call with the agent row locked in the transaction that changes earnings."""
+    """Retained for transaction callers; point cycles now stay filled until an admin resets them."""
     db.flush()
-    latest = db.scalar(_latest_reset_query(agent_id).limit(1))
-    _save_automatic_reset(agent_id, _lifetime_total(agent_id, db), latest, db)
 
 
 def reset_point_cycle(agent_id: UUID, actor_id: UUID, request_id: UUID, reason: str,
@@ -155,17 +139,17 @@ def reset_point_cycle(agent_id: UUID, actor_id: UUID, request_id: UUID, reason: 
 
     total = _lifetime_total(agent_id, db)
     latest = db.scalar(_latest_reset_query(agent_id).limit(1))
-    current = max(0, _point_delta(total, latest)) % THRESHOLD_HUNDREDTHS
+    current = max(0, _point_delta(total, latest))
     if current != expected_current or (latest.sequence if latest else 0) != expected_version:
         raise PointResetConflict("The agent’s points changed. Review the current points before resetting.")
     if current == 0:
         raise PointResetConflict("The current point cycle is already at zero")
 
-    latest = _save_automatic_reset(agent_id, total, latest, db)
     row = AgentPointReset(
         agent_id=agent_id, sequence=latest.sequence + 1 if latest else 1, kind="admin",
         baseline_hundredths=total, before_hundredths=current, after_hundredths=0,
-        completed_cycles=0, actor_user_id=actor_id, request_id=request_id, reason=reason,
+        completed_cycles=current // THRESHOLD_HUNDREDTHS,
+        actor_user_id=actor_id, request_id=request_id, reason=reason,
     )
     db.add(row)
     db.flush()

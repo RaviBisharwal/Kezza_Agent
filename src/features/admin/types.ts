@@ -110,6 +110,12 @@ export type PointResetRequest = {
   expected_version: number;
 };
 
+export type AgentPointGrantRequest = {
+  request_id: string;
+  points: number;
+  reason: string;
+};
+
 export type BranchFinancial = {
   branch_id: string; code: string; name: string; city: string; is_active: boolean;
   verified_payments: number; verified_revenue_minor_units: number; currency: string;

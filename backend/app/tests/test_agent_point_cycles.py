@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
+from app.models.agent import Agent
 from app.models.agent_point_reset import AgentPointReset
 from app.models.agent_reward import AgentRewardCredit
 from app.models.commission import CommissionLedger
@@ -18,24 +19,35 @@ from app.tests.test_financial_regressions import financial_profiles
 from app.tests.test_lead_date import access_headers, lead_accounts, lead_payload
 
 
-def test_automatic_cycles_preserve_credits_and_carry_excess(db_session):
+def test_points_accumulate_past_threshold_until_admin_resets_cycle(db_session):
     _, agent, admin, _ = financial_profiles(db_session)
     admin.is_super_admin = True
     db_session.commit()
 
     grant_agent_points(agent.id, admin.id, 100_000, "Initial test grant", uuid4(), db_session)
     first = get_agent_rewards(agent.id, db_session)
-    assert first["point_cycle"]["current_hundredths"] == 0
-    assert first["point_cycle"]["completed_cycles"] == 1
+    assert first["point_cycle"]["current_hundredths"] == 10_000_000
+    assert first["point_cycle"]["remaining_hundredths"] == 0
+    assert first["point_cycle"]["completed_cycles"] == 0
     assert first["total_earned_points"] == 100_000
 
-    grant_agent_points(agent.id, admin.id, 230_000, "Multi-cycle test grant", uuid4(), db_session)
+    grant_agent_points(agent.id, admin.id, 230_000, "Additional test grant", uuid4(), db_session)
     after = get_agent_rewards(agent.id, db_session)
-    assert after["point_cycle"]["current_hundredths"] == 3_000_000
-    assert after["point_cycle"]["completed_cycles"] == 3
+    assert after["point_cycle"]["current_hundredths"] == 33_000_000
+    assert after["point_cycle"]["remaining_hundredths"] == 0
+    assert after["point_cycle"]["completed_cycles"] == 0
     assert after["manual_points"] == 330_000
+    assert db_session.scalars(select(AgentPointReset)).all() == []
+
+    reset_point_cycle(agent.id, admin.id, uuid4(), "Admin cycle settlement", 33_000_000, 0, db_session)
+    settled = get_agent_rewards(agent.id, db_session)
+    assert settled["point_cycle"]["current_hundredths"] == 0
+    assert settled["point_cycle"]["remaining_hundredths"] == 10_000_000
+    assert settled["point_cycle"]["completed_cycles"] == 3
     history = db_session.scalars(select(AgentPointReset).order_by(AgentPointReset.sequence)).all()
-    assert [(row.kind, row.completed_cycles) for row in history] == [("automatic", 1), ("automatic", 2)]
+    assert [(row.kind, row.completed_cycles, row.before_hundredths, row.after_hundredths) for row in history] == [
+        ("admin", 3, 33_000_000, 0),
+    ]
 
 
 def test_manual_reset_requires_admin_and_preserves_rewards(client, db_session):
@@ -103,14 +115,16 @@ def test_treatment_approval_completes_cycle_and_refund_reduces_progress(db_sessi
 
     assert get_agent_rewards(agent.id, db_session)["point_cycle"]["current_hundredths"] == 0
     approve_commission(commission.id, admin.id, db_session)
-    assert get_agent_rewards(agent.id, db_session)["point_cycle"]["current_hundredths"] == 2_000_000
+    filled = get_agent_rewards(agent.id, db_session)["point_cycle"]
+    assert (filled["current_hundredths"], filled["remaining_hundredths"], filled["completed_cycles"]) == (12_000_000, 0, 0)
 
+    reset_point_cycle(agent.id, admin.id, uuid4(), "Completed cycle reset", 12_000_000, 0, db_session)
     reverse_treatment_payment(payment.id, "Test refund", db_session)
     reversed_cycle = get_agent_rewards(agent.id, db_session)["point_cycle"]
     assert reversed_cycle["current_hundredths"] == 0
     assert reversed_cycle["completed_cycles"] == 1
     assert reversed_cycle["lifetime_hundredths"] == 0
-    assert reversed_cycle["remaining_hundredths"] == 20_000_000
+    assert reversed_cycle["remaining_hundredths"] == 22_000_000
 
 
 def test_reset_refuses_a_stale_review_and_an_empty_cycle(client, db_session):
@@ -150,19 +164,27 @@ def test_correcting_an_approved_treatment_keeps_the_completed_cycle(client, db_s
         return point_cycle["completed_cycles"], point_cycle["current_hundredths"], point_cycle["remaining_hundredths"]
 
     approve()
-    # 1,00,000 treatment points plus the 100-coin lead bonus: one cycle, 100 points carried over.
-    assert cycle() == (1, 10_000, 9_990_000)
+    # 1,00,000 treatment points plus the 100-coin lead bonus stays visible until an admin resets the cycle.
+    assert cycle() == (0, 10_010_000, 0)
+
+    reset_response = client.post(
+        f"/api/v1/admin/rewards/agents/{db_session.scalar(select(Agent.id))}/point-cycle/reset",
+        headers=admin,
+        json={"request_id": str(uuid4()), "reason": "Cycle completed", "expected_current_hundredths": 10_010_000, "expected_version": 0},
+    )
+    assert reset_response.status_code == 200, reset_response.text
+    assert cycle() == (1, 0, 10_000_000)
 
     corrected = client.patch(f"{path}/{receipt['payment_id']}", headers=admin, json={
         "amount_rupees": "90000", "expected_amount_minor_units": 10_000_000, "reason": "Corrected clinic receipt",
     })
     assert corrected.status_code == 200, corrected.text
-    assert cycle() == (1, 0, 19_990_000)
+    assert cycle() == (1, 0, 20_000_000)
     approve()
-    assert cycle() == (1, 0, 10_990_000)
+    assert cycle() == (1, 0, 11_000_000)
 
 
-def test_backfilled_coins_that_cross_the_threshold_complete_a_cycle(db_session):
+def test_backfilled_coins_that_cross_the_threshold_stay_in_current_cycle(db_session):
     _, agent, admin, _ = financial_profiles(db_session)
     admin.is_super_admin = True
     agent.status = "active"
@@ -171,8 +193,9 @@ def test_backfilled_coins_that_cross_the_threshold_complete_a_cycle(db_session):
     grant_agent_points(agent.id, admin.id, 99_950, "Test credit", uuid4(), db_session)
 
     assert len(backfill_referral_bonuses(db_session, apply=True)) == 1
-    reset, = db_session.scalars(select(AgentPointReset)).all()
-    assert (reset.kind, reset.completed_cycles, reset.after_hundredths) == ("automatic", 1, 5_000)
+    assert db_session.scalars(select(AgentPointReset)).all() == []
+    cycle = get_agent_rewards(agent.id, db_session)["point_cycle"]
+    assert (cycle["current_hundredths"], cycle["remaining_hundredths"], cycle["completed_cycles"]) == (10_005_000, 0, 0)
 
 
 def test_admin_lists_agents_with_their_current_cycle(client, db_session):
@@ -188,5 +211,5 @@ def test_admin_lists_agents_with_their_current_cycle(client, db_session):
     response = client.get(url, headers=administrator, params={"query": "agt-test"})
     assert response.status_code == 200, response.text
     assert [(row["agent_code"], row["point_cycle"]["current_hundredths"], row["point_cycle"]["completed_cycles"])
-            for row in response.json()] == [("AGT-TEST", 4_240_000, 1)]
+            for row in response.json()] == [("AGT-TEST", 14_240_000, 0)]
     assert client.get(url, headers=administrator, params={"query": "nobody"}).json() == []

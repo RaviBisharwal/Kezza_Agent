@@ -39,7 +39,7 @@ const sections = {
   referrals: { label: 'Referrals', icon: 'share-2', title: 'Referral tracking', description: 'Manage referral records, visits, and treatment payments.' },
   wallets: { label: 'Patient wallets', icon: 'wallet', title: 'Patient wallets', description: 'Review payment history, Kezza Coin balances, and credits waiting for signup.' },
   commissions: { label: 'Commissions', icon: 'rupee', title: 'Commission approvals', description: 'Review treatment payments and approve agent commissions.' },
-  agentPoints: { label: 'Agent points', icon: 'award', title: 'Agent point cycles', description: 'Track each agent’s 1,00,000-point cycle and reset it early when needed.' },
+  agentPoints: { label: 'Agent points', icon: 'award', title: 'Agent point cycles', description: 'Track each agent’s 1,00,000-point cycle, add reward points, and reset cycles when needed.' },
   clinical: { label: 'Clinic scheduling', icon: 'calendar', title: 'Clinic scheduling', description: 'Manage doctor schedules and patient appointments in your assigned clinics.' },
 } as const satisfies Record<string, { label: string; icon: IconName; title: string; description: string }>;
 

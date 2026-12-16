@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Platform, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { useReduceMotion } from '@/lib/motion';
 
 export function useMobileControls() {
   const { width } = useWindowDimensions();
@@ -13,22 +14,8 @@ export function PressMotion({ pressed, children, scale = 0.97, style }: {
   style?: StyleProp<ViewStyle>;
 }) {
   const mobile = useMobileControls();
-  const [reduceMotion, setReduceMotion] = useState(true);
+  const reduceMotion = useReduceMotion();
   const [progress] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    if (!mobile) return;
-    let active = true;
-    function update(preference: boolean) {
-      if (active) setReduceMotion(preference);
-    }
-    void AccessibilityInfo.isReduceMotionEnabled().then(update, () => update(true));
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', update);
-    return () => {
-      active = false;
-      subscription?.remove();
-    };
-  }, [mobile]);
 
   useEffect(() => {
     if (!mobile || reduceMotion) {

@@ -1,6 +1,5 @@
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import {
-  AccessibilityInfo,
   Animated,
   Easing,
   Platform,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 import { useGlassStyles } from '@/constants/glass';
 import { Radius, Space, useAppColors } from '@/constants/theme';
+import { useMotionPreference } from '@/lib/motion';
 
 type DisclosureProps = PropsWithChildren<{
   title: string;
@@ -64,9 +64,14 @@ export function GlassDisclosure({ title, summary, details, expanded, onPress, co
 
 function DisclosureBody({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
   const [progress] = useState(() => new Animated.Value(0));
+  const reduceMotion = useMotionPreference();
 
   useEffect(() => {
-    let mounted = true;
+    if (reduceMotion === undefined) return;
+    if (reduceMotion) {
+      progress.setValue(1);
+      return;
+    }
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration: 200,
@@ -74,17 +79,9 @@ function DisclosureBody({ children, style }: PropsWithChildren<{ style?: StylePr
       useNativeDriver: Platform.OS !== 'web',
       isInteraction: false,
     });
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
-      if (!mounted) return;
-      if (reduceMotion) progress.setValue(1);
-      else animation.start();
-    }, () => { if (mounted) progress.setValue(1); });
-
-    return () => {
-      mounted = false;
-      animation.stop();
-    };
-  }, [progress]);
+    animation.start();
+    return () => animation.stop();
+  }, [progress, reduceMotion]);
 
   return (
     <Animated.View

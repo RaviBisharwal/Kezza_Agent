@@ -10,6 +10,6 @@ export function getErrorMessage(error: unknown, fallback = 'Something went wrong
   const message = error.response?.data?.detail ?? error.response?.data?.message;
   if (typeof message === 'string') return message;
   if (!error.response && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')) return 'The request timed out. Check your connection and try again.';
-  if (!error.response && error.code === 'ERR_NETWORK') return 'Could not reach Kezza. Check that the API is running and this device can reach it.';
+  if (!error.response && error.code === 'ERR_NETWORK') return 'Could not reach Kezza. Check your internet connection and try again.';
   return fallback;
 }

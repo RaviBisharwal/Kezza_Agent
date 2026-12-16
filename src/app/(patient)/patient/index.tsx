@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { AppHeader } from '@/components/AppHeader';
 import { QuickActions } from '@/components/QuickActions';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { Reveal } from '@/components/Reveal';
 import { Card, Screen } from '@/components/Screen';
 import { Skeleton } from '@/components/Skeleton';
@@ -40,6 +41,7 @@ export default function PatientHome() {
       <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />
     }>
       <AppHeader action={{ icon: 'bell', label: 'Wallet activity', onPress: () => router.navigate(walletRoute) }} />
+      <RefreshNotice failed={[dashboard.isRefetchError, invitation.isRefetchError, appointments.isRefetchError]} />
       <Reveal offset={8}>
         <View style={styles.greeting}>
           <View aria-hidden style={styles.avatar}><Text style={styles.avatarText}>{name?.trim().charAt(0).toUpperCase() || 'K'}</Text></View>
@@ -52,7 +54,7 @@ export default function PatientHome() {
       </Reveal>
 
       {dashboard.isLoading ? <PatientLoading label="Loading your wallet…" /> : null}
-      {dashboard.isError ? <PatientError error={dashboard.error} onRetry={() => void dashboard.refetch()} /> : null}
+      {dashboard.isLoadingError ? <PatientError error={dashboard.error} onRetry={() => void dashboard.refetch()} /> : null}
       {dashboard.data ? (
         <Reveal delay={40} style={styles.group}>
           <PatientBalance
@@ -92,7 +94,7 @@ export default function PatientHome() {
               <Skeleton width="70%" height={12} />
             </View>
           ) : null}
-          {appointments.isError ? <PatientError error={appointments.error} onRetry={() => void appointments.refetch()} /> : null}
+          {appointments.isLoadingError ? <PatientError error={appointments.error} onRetry={() => void appointments.refetch()} /> : null}
           {appointments.data ? upcoming
             ? <AppointmentSummary appointment={upcoming} />
             : <Text style={styles.muted}>No upcoming appointments. Book a consultation to see it here.</Text> : null}

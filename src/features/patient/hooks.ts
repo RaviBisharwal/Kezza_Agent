@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { AgentProfileResponse } from '@/features/auth/types';
 import { api } from '@/lib/api';
+import { useLiveOptions } from '@/lib/refresh';
 import type { Appointment, Attribution, Doctor, PatientDashboard, PatientInvitation, PatientPayment, PatientWallet, Slot } from './types';
 
 export function useAppointmentClock() {
@@ -15,6 +16,7 @@ export function useAppointmentClock() {
 
 export function usePatientDashboard() {
   return useQuery({
+    ...useLiveOptions(),
     queryKey: ['patient', 'dashboard'],
     queryFn: async ({ signal }) => (await api.get<PatientDashboard>('/patients/me/dashboard', { signal })).data,
   });
@@ -22,6 +24,7 @@ export function usePatientDashboard() {
 
 export function usePatientWallet() {
   return useQuery({
+    ...useLiveOptions(),
     queryKey: ['patient', 'wallet'],
     queryFn: async ({ signal }) => (await api.get<PatientWallet>('/wallet/patient', { signal })).data,
   });
@@ -29,6 +32,7 @@ export function usePatientWallet() {
 
 export function usePatientPayments() {
   return useQuery({
+    ...useLiveOptions(),
     queryKey: ['patient', 'payments'],
     queryFn: async ({ signal }) => (await api.get<PatientPayment[]>('/payments/history', { signal })).data,
   });
@@ -36,6 +40,7 @@ export function usePatientPayments() {
 
 export function usePatientAttribution() {
   return useQuery({
+    ...useLiveOptions(),
     queryKey: ['patient', 'attribution'],
     queryFn: async ({ signal }) => (await api.get<Attribution>('/referrals/patient-attribution', { signal })).data,
   });
@@ -44,8 +49,8 @@ export function usePatientAttribution() {
 /** Patient invitations are for patients only: referral partners invite people with their partner link. */
 export function usePatientInvitation(enabled = true) {
   return useQuery({
+    ...useLiveOptions(enabled),
     queryKey: ['patient', 'invitation'],
-    enabled,
     queryFn: async ({ signal }) => (await api.get<PatientInvitation>('/patients/me/invitation', { signal })).data,
   });
 }
@@ -67,6 +72,7 @@ export function useOpenPatientWallet() {
 
 export function useAppointments(upcoming = false) {
   return useQuery({
+    ...useLiveOptions(),
     queryKey: ['patient', 'appointments', upcoming],
     queryFn: async ({ signal }) => (await api.get<Appointment[]>('/appointments', {
       signal,

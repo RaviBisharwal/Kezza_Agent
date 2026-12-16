@@ -86,7 +86,6 @@ export function FormField({ label, value, onChangeText, placeholder, keyboardTyp
           style={[
             styles.input,
             compact && styles.compact,
-            focused && styles.focused,
             prefix ? { paddingLeft: prefixWidth + 13 } : null,
             leadingIcon && !prefix ? styles.inputWithLeadingIcon : null,
             rightElement ? styles.inputWithRightElement : null,
@@ -96,6 +95,8 @@ export function FormField({ label, value, onChangeText, placeholder, keyboardTyp
           ]}
         />
         {rightElement ? <View style={styles.rightElement}>{rightElement}</View> : null}
+        {/* The ring is its own view: on Android a box shadow that changes on a TextInput clears the input's padding. */}
+        {segments ? null : <View aria-hidden pointerEvents="none" style={[styles.ring, focused && styles.ringFocused]} />}
       </View>
     </View>
   );
@@ -131,6 +132,8 @@ function createStyles(colors: ThemeColors) { return StyleSheet.create({
   input: { minHeight: 48, borderRadius: Radius.control, borderWidth: 1, borderColor: colors.inputLine, backgroundColor: colors.surface, paddingHorizontal: Space.md, color: colors.ink, fontSize: 16, ...Platform.select({ web: { outlineWidth: 0 } }) },
   compact: { minHeight: 42, fontSize: 14 },
   focused: { borderColor: colors.focus, boxShadow: `0 0 0 1px ${colors.focus}` },
+  ring: { position: 'absolute', zIndex: 2, top: -1, right: -1, bottom: -1, left: -1, borderRadius: Radius.control + 1, borderWidth: 2, borderColor: 'transparent' },
+  ringFocused: { borderColor: colors.focus },
   inputWithLeadingIcon: { paddingLeft: 42 },
   leadingIcon: { position: 'absolute', zIndex: 1, left: 14, top: 0, bottom: 0, justifyContent: 'center' },
   inputWithRightElement: { paddingRight: 60 },

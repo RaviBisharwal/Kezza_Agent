@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { CommissionStatusBadge } from '@/components/StatusBadge';
 import { useAppColors, Space, type ThemeColors } from '@/constants/theme';
@@ -40,11 +41,12 @@ export default function WalletScreen() {
           <PageHeading title="My Wallet" subtitle="Referral coins, commissions and claims." />
           <Button variant="secondary" loading={refreshing} onPress={refresh}>Refresh</Button>
         </View>
-        <RewardsSummary wallet={rewards} />
+        <RefreshNotice failed={[rewards.isRefetchError, earnings.isRefetchError]} />
+        <RewardsSummary data={rewards.data} error={rewards.error} onRetry={rewards.refetch} />
 
         <Text accessibilityRole="header" style={styles.groupTitle}>Treatment commissions</Text>
 
-        {earnings.isError ? (
+        {earnings.isLoadingError ? (
           <InlineNotice tone="error">
             {getErrorMessage(earnings.error, 'Could not load earnings.')}
           </InlineNotice>

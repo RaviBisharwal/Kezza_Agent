@@ -40,7 +40,7 @@ export function AuthLayout({ title, description, backLabel, illustration, hero, 
 
   const page = (
     <SafeAreaView style={[styles.screen, !desktop && !administrator && styles.mobileScreen, administrator && styles.adminScreen]}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, desktop ? styles.desktopContent : styles.mobileContent]}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.content, desktop ? styles.desktopContent : styles.mobileContent]}>
         <Reveal
           offset={16}
           duration={320}

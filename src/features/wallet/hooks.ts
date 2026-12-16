@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
 import { api } from '@/lib/api';
 import { AppError } from '@/lib/errors';
-import { LIVE_REFRESH_MS, useScreenActive } from '@/lib/refresh';
+import { useLiveOptions } from '@/lib/refresh';
 import { useAuthStore } from '@/store/auth-store';
 import type { AgentEarnings, AgentRewards, CommissionEntry, CurrencyTotals, PointCycle, RewardClaim } from './types';
 
@@ -49,24 +48,15 @@ function isAgentEarnings(value: unknown): value is AgentEarnings {
 
 export function useAgentEarnings() {
   const agentId = useAuthStore((state) => state.user?.agentId);
-  const screenActive = useScreenActive();
-  const shouldRefresh = Boolean(agentId) && screenActive;
-  const earnings = useQuery({
+  return useQuery({
+    ...useLiveOptions(Boolean(agentId)),
     queryKey: ['agent-earnings', agentId],
-    enabled: shouldRefresh,
     queryFn: async ({ signal }) => {
       const { data } = await api.get<unknown>('/wallet/agent', { signal });
       if (!isAgentEarnings(data)) throw new AppError('The API returned an invalid earnings report.');
       return data;
     },
-    refetchInterval: shouldRefresh ? LIVE_REFRESH_MS : false,
   });
-  const { refetch } = earnings;
-  useEffect(() => {
-    if (shouldRefresh) void refetch({ cancelRefetch: false });
-  }, [shouldRefresh, refetch]);
-
-  return earnings;
 }
 
 function hasAmounts(value: Record<string, unknown>, names: readonly string[]) {
@@ -114,12 +104,9 @@ function isAgentRewards(value: unknown): value is AgentRewards {
 
 export function useAgentRewards() {
   const agentId = useAuthStore((state) => state.user?.agentId);
-  const screenActive = useScreenActive();
   return useQuery({
+    ...useLiveOptions(Boolean(agentId)),
     queryKey: ['agent-rewards', agentId],
-    enabled: Boolean(agentId) && screenActive,
-    staleTime: 0,
-    refetchInterval: LIVE_REFRESH_MS,
     queryFn: async ({ signal }) => {
       const { data } = await api.get<unknown>('/wallet/agent/rewards', { signal });
       if (!isAgentRewards(data)) throw new AppError('Could not read the reward wallet. Refresh and try again.');

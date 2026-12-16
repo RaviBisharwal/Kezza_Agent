@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type PropsWithChildren } from 'react';
 import { Redirect, router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
@@ -32,30 +32,16 @@ export default function VerifyScreen() {
   const [notice, setNotice] = useState('');
   const [shake, setShake] = useState(0);
   const [resendAt, setResendAt] = useState(pendingResendTime);
-  const [clock, setClock] = useState(Date.now);
   const verifyOtp = useVerifyOtp();
   const requestOtp = useRequestOtp();
   const submission = useAuthSubmission();
   const sending = requestOtp.isPending;
-  const remaining = Math.max(0, Math.ceil((resendAt - clock) / 1000));
   const maskedPhone = `+91 •••••• ${phone.slice(-4)}`;
-
-  useEffect(() => {
-    if (resendAt <= Date.now()) return;
-    const timer = setInterval(() => {
-      const now = Date.now();
-      setClock(now);
-      if (now >= resendAt) clearInterval(timer);
-    }, 250);
-    return () => clearInterval(timer);
-  }, [resendAt]);
 
   if (!isIndianE164(phone)) return <Redirect href="/(auth)/login" />;
 
   function startCountdown(seconds: number) {
-    const now = Date.now();
-    setClock(now);
-    setResendAt(now + seconds * 1000);
+    setResendAt(Date.now() + seconds * 1000);
   }
 
   function submit() {
@@ -97,7 +83,7 @@ export default function VerifyScreen() {
   }
 
   function resend() {
-    if (remaining) return;
+    if (resendAt > Date.now()) return;
     setError('');
     setNotice('');
     void submission.run(async () => {
@@ -130,11 +116,9 @@ export default function VerifyScreen() {
         autoComplete="sms-otp"
         shake={shake}
       />
-      {remaining ? (
-        <Text accessibilityLiveRegion="polite" style={styles.resend}>Resend OTP in <Text style={styles.resendTime}>{countdown(remaining)}</Text></Text>
-      ) : (
+      <ResendCountdown key={resendAt} until={resendAt}>
         <Button variant="quiet" onPress={resend} loading={sending} disabled={submission.pending && !sending}>Resend OTP</Button>
-      )}
+      </ResendCountdown>
       {notice ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
       {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
       <Button onPress={submit} icon="forward" loading={submission.pending && !sending} disabled={sending}>Verify OTP</Button>
@@ -149,6 +133,24 @@ export default function VerifyScreen() {
       </View>
     </AuthLayout>
   );
+}
+
+/** Counts down to `until`, then shows its children. It ticks on its own, so typing the code stays smooth. */
+function ResendCountdown({ until, children }: PropsWithChildren<{ until: number }>) {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
+  const [clock, setClock] = useState(Date.now);
+  const remaining = Math.max(0, Math.ceil((until - clock) / 1000));
+
+  useEffect(() => {
+    if (!remaining) return;
+    // Wait for the moment the next second is due, so the display never skips one.
+    const timer = setTimeout(() => setClock(Date.now()), Math.max(1, until - (remaining - 1) * 1000 - Date.now()));
+    return () => clearTimeout(timer);
+  }, [remaining, until, clock]);
+
+  if (!remaining) return children;
+  return <Text accessibilityLiveRegion="polite" style={styles.resend}>Resend OTP in <Text style={styles.resendTime}>{countdown(remaining)}</Text></Text>;
 }
 
 function createStyles(colors: ThemeColors) {

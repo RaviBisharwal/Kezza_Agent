@@ -3,6 +3,7 @@ import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { ProgressBar } from '@/components/ProgressBar';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { Radius, Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { usePatientPayments, usePatientWallet } from '@/features/patient/hooks';
@@ -29,8 +30,9 @@ export default function PatientWalletScreen() {
       <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />
     }>
       <PageHeading title="My Wallet" subtitle="Your Kezza Coins, treatment credit and payments." />
+      <RefreshNotice failed={[wallet.isRefetchError, payments.isRefetchError]} />
       {wallet.isLoading ? <PatientLoading label="Loading your wallet…" /> : null}
-      {wallet.isError ? <PatientError error={wallet.error} onRetry={() => void wallet.refetch()} /> : null}
+      {wallet.isLoadingError ? <PatientError error={wallet.error} onRetry={() => void wallet.refetch()} /> : null}
       {wallet.data ? (
         <>
           <PatientBalance points={wallet.data.total_points} credit={wallet.data.credit_minor_units} currency={wallet.data.currency} />
@@ -56,7 +58,7 @@ export default function PatientWalletScreen() {
           ) : null}
         </>
       ) : null}
-      {payments.isError ? <PatientError error={payments.error} onRetry={() => void payments.refetch()} /> : null}
+      {payments.isLoadingError ? <PatientError error={payments.error} onRetry={() => void payments.refetch()} /> : null}
       {payments.isLoading ? <PatientLoading label="Loading payments…" /> : null}
       {payments.data ? (
         <Card>

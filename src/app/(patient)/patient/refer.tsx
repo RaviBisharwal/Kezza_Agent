@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Platform, RefreshControl, Share, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { Icon } from '@/components/Icon';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { StatTile } from '@/components/StatTile';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -51,6 +52,7 @@ export default function PatientReferralScreen() {
   return (
     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />}>
       <PageHeading title="Refer a Friend" subtitle="Invite friends and family to Kezza Healthcare." />
+      <RefreshNotice failed={[attribution.isRefetchError, invitation.isRefetchError]} />
       {isPartner ? (
         <Card>
           <View style={styles.head}>
@@ -64,7 +66,7 @@ export default function PatientReferralScreen() {
         </Card>
       ) : null}
       {!isPartner && invitation.isLoading ? <PatientLoading label="Loading invitations…" /> : null}
-      {!isPartner && invitation.isError ? <PatientError error={invitation.error} onRetry={() => void invitation.refetch()} /> : null}
+      {!isPartner && invitation.isLoadingError ? <PatientError error={invitation.error} onRetry={() => void invitation.refetch()} /> : null}
       {!isPartner && invitation.data ? (
         <Card>
           <View style={styles.head}>
@@ -90,7 +92,7 @@ export default function PatientReferralScreen() {
         </Card>
       ) : null}
       {attribution.isLoading ? <PatientLoading label="Loading your referral…" /> : null}
-      {attribution.isError ? <PatientError error={attribution.error} onRetry={() => void attribution.refetch()} /> : null}
+      {attribution.isLoadingError ? <PatientError error={attribution.error} onRetry={() => void attribution.refetch()} /> : null}
       {data ? (
         <Card>
           <View style={styles.head}>

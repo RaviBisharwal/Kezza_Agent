@@ -8,27 +8,29 @@ import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/store/auth-store';
-import { useAgentRewards, useClaimRewards } from './hooks';
+import { useClaimRewards } from './hooks';
 import type { AgentRewards } from './types';
 
 const coinNumber = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 const amount = (hundredths: number) => coinNumber.format(hundredths / 100);
 const inr = (paise: number) => formatMoney(paise, 'INR');
 
-export function RewardsSummary({ wallet, compact = false, onOpenWallet }: {
-  wallet: ReturnType<typeof useAgentRewards>;
+/** Takes the query's fields, not the query, for the reason given on `RefreshNotice`. */
+export function RewardsSummary({ data, error, onRetry, compact = false, onOpenWallet }: {
+  data?: AgentRewards;
+  error: Error | null;
+  onRetry: () => unknown;
   compact?: boolean;
   onOpenWallet?: () => void;
 }) {
   const colors = useAppColors();
   const styles = makeStyles(colors);
-  const data = wallet.data;
   if (!data) return (
     <Card>
       <Text accessibilityRole="header" style={styles.heading}>Kezza rewards</Text>
-      {wallet.isError ? <>
-        <InlineNotice tone="error">{getErrorMessage(wallet.error, 'Could not load your reward balance.')}</InlineNotice>
-        <Button variant="secondary" onPress={() => void wallet.refetch()}>Retry</Button>
+      {error ? <>
+        <InlineNotice tone="error">{getErrorMessage(error, 'Could not load your reward balance.')}</InlineNotice>
+        <Button variant="secondary" onPress={() => void onRetry()}>Retry</Button>
       </> : <Text style={styles.muted}>Loading your rewards…</Text>}
     </Card>
   );
@@ -91,7 +93,6 @@ export function RewardsSummary({ wallet, compact = false, onOpenWallet }: {
           </>
         ) : null}
         {data.next_expiry_at ? <Text style={styles.muted}>Next credit expires {formatDate(data.next_expiry_at)}</Text> : null}
-        {wallet.isError ? <InlineNotice tone="error">Showing your last balance. Refresh to check for updates.</InlineNotice> : null}
         {onOpenWallet ? <View style={styles.summaryAction}><Button variant="secondary" onPress={onOpenWallet}>Open wallet</Button></View> : null}
       </View>
     </Card>

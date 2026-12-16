@@ -69,7 +69,7 @@ export default function LoginScreen() {
         }}>Terms & Conditions and Privacy Policy</Text>
       </Text>
       <View style={styles.roleSwitch}>
-        <Button variant="quiet" disabled={submission.pending} onPress={() => router.push('/(auth)/admin-login')}>
+        <Button variant="quiet" disabled={submission.pending} onPress={() => router.navigate('/(auth)/admin-login')}>
           Administrator sign in
         </Button>
       </View>

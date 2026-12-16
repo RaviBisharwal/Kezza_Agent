@@ -1,5 +1,6 @@
 import { useEffect, useState, type PropsWithChildren } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Platform, type StyleProp, type ViewStyle } from 'react-native';
+import { useMotionPreference } from '@/lib/motion';
 
 /**
  * Fades its content in and eases it into place once, when it mounts.
@@ -38,18 +39,14 @@ export function Reveal({ children, delay = 0, duration = 280, offset = 10, scale
     };
   });
 
+  const reduceMotion = useMotionPreference();
+
   useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
-      if (!mounted) return;
-      if (reduceMotion) motion.progress.setValue(1);
-      else motion.animation.start();
-    }, () => { if (mounted) motion.progress.setValue(1); });
-    return () => {
-      mounted = false;
-      motion.animation.stop();
-    };
-  }, [motion]);
+    if (reduceMotion === undefined) return;
+    if (reduceMotion) motion.progress.setValue(1);
+    else motion.animation.start();
+    return () => motion.animation.stop();
+  }, [motion, reduceMotion]);
 
   return <Animated.View style={[style, motion.style]}>{children}</Animated.View>;
 }

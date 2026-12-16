@@ -6,6 +6,7 @@ import { CoinCard } from '@/components/CoinCard';
 import { Icon } from '@/components/Icon';
 import { ProgressBar } from '@/components/ProgressBar';
 import { QuickActions } from '@/components/QuickActions';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { Reveal } from '@/components/Reveal';
 import { Card, Screen } from '@/components/Screen';
 import { Skeleton } from '@/components/Skeleton';
@@ -53,6 +54,7 @@ export default function OverviewScreen() {
         <Screen wide refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />}>
           <View style={styles.workspace}>
             <AppHeader action={{ icon: 'bell', label: 'Wallet activity', onPress: () => router.navigate('/wallet') }} />
+            <RefreshNotice failed={[referrals.isRefetchError, code.isRefetchError, rewards.isRefetchError, earnings.isRefetchError, network.isRefetchError]} />
             <Reveal offset={8}>
               <View style={styles.partner}>
                 {profileButton}
@@ -78,7 +80,7 @@ export default function OverviewScreen() {
                       <Skeleton width="40%" height={12} /><Skeleton width="60%" height={26} /><Skeleton width="45%" height={12} />
                     </View></Card>
                   ) : null}
-                  {earnings.isError ? <InlineNotice tone="error">{getErrorMessage(earnings.error, 'Could not load your commission.')}</InlineNotice> : null}
+                  {earnings.isLoadingError ? <InlineNotice tone="error">{getErrorMessage(earnings.error, 'Could not load your commission.')}</InlineNotice> : null}
                   {earnings.data ? (
                     <CoinCard
                       title="Approved commission"
@@ -104,8 +106,8 @@ export default function OverviewScreen() {
 
                 <Reveal delay={80} style={styles.group}>
                   <QuickActions actions={[
-                    { key: 'patient', label: 'Add Patient', icon: 'user-plus', onPress: () => router.push('/add-patient') },
-                    { key: 'qr', label: 'My QR Code', icon: 'qr', onPress: () => router.push('/partner-qr') },
+                    { key: 'patient', label: 'Add Patient', icon: 'user-plus', onPress: () => router.navigate('/add-patient') },
+                    { key: 'qr', label: 'My QR Code', icon: 'qr', onPress: () => router.navigate('/partner-qr') },
                     { key: 'link', label: sharing.copyInstead ? 'Copy Link' : 'Share Link', icon: 'share-2', onPress: () => void sharing.shareLink(), disabled: !sharing.link },
                     { key: 'partner', label: 'Add Partner', icon: 'users', onPress: () => void sharing.sharePartnerCode(), disabled: !sharing.partnerCode },
                   ]} />
@@ -115,7 +117,7 @@ export default function OverviewScreen() {
               </View>
 
               <View style={[styles.column, spacious && styles.secondaryColumn]}>
-                {referrals.isError || code.isError ? (
+                {referrals.isLoadingError || code.isLoadingError ? (
                   <>
                     <InlineNotice tone="error">{getErrorMessage(referrals.error ?? code.error, 'Could not load your latest referrals.')}</InlineNotice>
                     <Button variant="secondary" onPress={refresh} loading={refreshing}>Try again</Button>
@@ -123,7 +125,7 @@ export default function OverviewScreen() {
                 ) : null}
 
                 <Reveal delay={spacious ? 60 : 100}>
-                  <RewardsSummary wallet={rewards} compact onOpenWallet={spacious ? () => router.navigate('/wallet') : undefined} />
+                  <RewardsSummary data={rewards.data} error={rewards.error} onRetry={rewards.refetch} compact onOpenWallet={spacious ? () => router.navigate('/wallet') : undefined} />
                 </Reveal>
 
                 <Reveal delay={spacious ? 90 : 120}>

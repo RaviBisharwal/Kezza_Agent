@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { Icon } from '@/components/Icon';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { Skeleton } from '@/components/Skeleton';
 import { StatTile } from '@/components/StatTile';
@@ -14,6 +16,7 @@ import { formatDate } from '@/lib/format';
 import { useManualRefresh } from '@/lib/refresh';
 
 const count = new Intl.NumberFormat('en-IN');
+const PAGE_SIZE = 30;
 
 function statusLabel(status: string) {
   if (status === 'active') return 'Active';
@@ -30,12 +33,14 @@ export default function NetworkScreen() {
   const sharing = useReferralSharing();
   const { refreshing, refresh } = useManualRefresh([network, earnings, sharing.query]);
   const members = network.data ?? [];
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const sponsorCode = sharing.query.data?.sponsor_code;
 
   return (
     <Screen wide refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />}>
       <View style={styles.workspace}>
         <PageHeading title="Network" subtitle="Partners who joined Kezza with your partner code." />
+        <RefreshNotice failed={[network.isRefetchError, earnings.isRefetchError, sharing.query.isRefetchError]} />
         <View style={styles.statRow}>
           <StatTile icon="users" label="Partners recruited" value={network.data ? count.format(members.length) : '—'} />
           <StatTile icon="trophy" tone="gold" label="Commission rate" value={earnings.data ? `${earnings.data.tier_percent}%` : '—'} />
@@ -59,7 +64,7 @@ export default function NetworkScreen() {
           {sharing.actionError ? <InlineNotice tone="error">{sharing.actionError.message} <Text selectable>{sharing.actionError.text}</Text></InlineNotice> : null}
         </Card>
 
-        {network.isError ? (
+        {network.isLoadingError ? (
           <>
             <InlineNotice tone="error">{getErrorMessage(network.error, 'Could not load your network.')}</InlineNotice>
             <Button variant="secondary" loading={refreshing} onPress={refresh}>Try again</Button>
@@ -87,7 +92,10 @@ export default function NetworkScreen() {
                 <Text style={styles.emptyTitle}>No partners yet</Text>
                 <Text style={styles.muted}>When someone signs up as a referral partner with your partner code, they appear here with the patients they add.</Text>
               </View>
-            ) : members.map((member) => <MemberRow key={member.agent_code} member={member} />)}
+            ) : members.slice(0, limit).map((member) => <MemberRow key={member.agent_code} member={member} />)}
+            {members.length > limit ? (
+              <View style={styles.member}><View style={styles.grow}><Button variant="secondary" onPress={() => setLimit(limit + PAGE_SIZE)}>Show more partners</Button></View></View>
+            ) : null}
           </Card>
         ) : null}
 

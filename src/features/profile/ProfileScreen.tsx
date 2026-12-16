@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { GlassDisclosure } from '@/components/GlassDisclosure';
 import { Icon } from '@/components/Icon';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { BackBar, Card, PageHeading, Screen } from '@/components/Screen';
 import { Radius, useAppColors, Space, type ThemeColors } from '@/constants/theme';
 import { useOpenPatientWallet } from '@/features/patient/hooks';
@@ -100,7 +101,8 @@ export default function ProfileScreen({ onClose, embedded = false }: { onClose?:
         ))}
       </Card>
 
-      <RewardsSummary wallet={rewards} compact />
+      <RefreshNotice failed={[rewards.isRefetchError]} />
+      <RewardsSummary data={rewards.data} error={rewards.error} onRetry={rewards.refetch} compact />
 
       <Card style={styles.walletCard}>
         <View style={styles.walletHead}>

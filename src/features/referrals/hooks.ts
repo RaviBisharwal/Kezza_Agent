@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { api } from '@/lib/api';
 import { AppError, getErrorMessage } from '@/lib/errors';
-import { LIVE_REFRESH_MS, useScreenActive } from '@/lib/refresh';
+import { useLiveOptions } from '@/lib/refresh';
 import { useAuthStore } from '@/store/auth-store';
 import { parseReferralDate } from './dates';
 import type { CreateLeadPayload, PartnerNetworkMember, Referral, ReferralBranch, ReferralCodeInfo } from './types';
@@ -50,14 +50,7 @@ function isReferralCodeInfo(value: unknown): value is ReferralCodeInfo {
  * their own, like the wallet, while a signed-in partner has the screen in front.
  */
 function useLiveList() {
-  const isPartner = useAuthStore((state) => Boolean(state.user?.agentId));
-  const screenActive = useScreenActive();
-  return {
-    enabled: isPartner && screenActive,
-    staleTime: 0,
-    // A list that never loaded keeps its error and "Try again" on screen instead of flashing back to loading.
-    refetchInterval: (query: { state: { data?: unknown } }) => query.state.data === undefined ? false as const : LIVE_REFRESH_MS,
-  };
+  return useLiveOptions(useAuthStore((state) => Boolean(state.user?.agentId)));
 }
 
 export function useAgentReferrals() {

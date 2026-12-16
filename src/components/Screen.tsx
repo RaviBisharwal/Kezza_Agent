@@ -47,7 +47,7 @@ export function Screen({ children, scroll = true, bottom, header, refreshControl
   return (
     <SafeAreaView style={[styles.safe, wide && styles.wideSafe]} edges={['top', 'left', 'right']}>
       {header ?? null}
-      {scroll ? <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={refreshControl ?? undefined}>{children}</ScrollView> : <View style={styles.content}>{children}</View>}
+      {scroll ? <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets refreshControl={refreshControl ?? undefined}>{children}</ScrollView> : <View style={styles.content}>{children}</View>}
       {bottom}
     </SafeAreaView>
   );

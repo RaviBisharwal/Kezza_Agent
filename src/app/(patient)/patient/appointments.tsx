@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { Icon } from '@/components/Icon';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { useAppointmentChange, useAppointmentClock, useAppointments, useDoctors, useSlots } from '@/features/patient/hooks';
@@ -69,6 +70,7 @@ export default function PatientAppointments() {
       <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />
     }>
       <PageHeading title="Appointments" subtitle="Book, reschedule or cancel your consultations." />
+      <RefreshNotice failed={[appointments.isRefetchError]} />
       {message ? <InlineNotice tone={message.tone}>{message.text}</InlineNotice> : null}
       {selection ? (
         <Card>
@@ -103,7 +105,7 @@ export default function PatientAppointments() {
         </Card>
       ) : null}
       {appointments.isLoading ? <PatientLoading label="Loading your appointments…" /> : null}
-      {appointments.isError ? <PatientError error={appointments.error} onRetry={() => void appointments.refetch()} /> : null}
+      {appointments.isLoadingError ? <PatientError error={appointments.error} onRetry={() => void appointments.refetch()} /> : null}
       {appointments.data ? (
         <Card>
           <Text accessibilityRole="header" style={styles.sectionTitle}>My appointments</Text>

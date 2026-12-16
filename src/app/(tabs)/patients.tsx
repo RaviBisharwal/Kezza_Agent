@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Button, InlineNotice } from '@/components/Button';
 import { FormField } from '@/components/FormField';
+import { RefreshNotice } from '@/components/RefreshNotice';
 import { Card, PageHeading, Screen } from '@/components/Screen';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Radius, useAppColors, Space, type ThemeColors } from '@/constants/theme';
 import { useAgentReferrals } from '@/features/referrals/hooks';
 import { formatReferralDate } from '@/features/referrals/dates';
-import type { ReferralStatus } from '@/features/referrals/types';
+import type { Referral, ReferralStatus } from '@/features/referrals/types';
 import { formatDate } from '@/lib/format';
 import { getErrorMessage } from '@/lib/errors';
 import { useManualRefresh } from '@/lib/refresh';
@@ -16,6 +17,8 @@ import { useManualRefresh } from '@/lib/refresh';
 const filters: { label: string; value: 'all' | ReferralStatus }[] = [
   { label: 'All', value: 'all' }, { label: 'Registered', value: 'registered' }, { label: 'In progress', value: 'contacted' }, { label: 'Converted', value: 'converted' },
 ];
+
+const PAGE_SIZE = 30;
 
 export default function PatientsScreen() {
   const colors = useAppColors();
@@ -25,6 +28,7 @@ export default function PatientsScreen() {
   const { referralId } = useLocalSearchParams<{ referralId?: string }>();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | ReferralStatus>('all');
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const filtered = useMemo(() => {
     if (referralId) return (referrals.data ?? []).filter((item) => item.id === referralId);
     const term = search.trim().toLowerCase();
@@ -49,19 +53,20 @@ export default function PatientsScreen() {
                 setFilter('all');
                 router.setParams({ referralId: '' });
               }}>View all referrals</Button>
-            ) : <Button icon="add" onPress={() => router.push('/add-patient')}>Add Patient</Button>}
+            ) : <Button icon="add" onPress={() => router.navigate('/add-patient')}>Add Patient</Button>}
           </View>
         </View>
         {referralId ? null : (
           <Card>
-            <FormField label="Search referrals" value={search} onChangeText={setSearch} placeholder="Name, number, or service" />
+            <FormField label="Search referrals" value={search} onChangeText={(value) => { setSearch(value); setLimit(PAGE_SIZE); }} placeholder="Name, number, or service" />
             <View style={styles.filters}>{filters.map((item) => {
               const selected = filter === item.value;
-              return <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected }} aria-pressed={selected} onPress={() => setFilter(item.value)} style={({ pressed }) => [styles.filter, selected && styles.filterSelected, pressed && styles.filterPressed]}><Text style={[styles.filterText, selected && styles.filterTextSelected]}>{item.label}</Text></Pressable>;
+              return <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected }} aria-pressed={selected} onPress={() => { setFilter(item.value); setLimit(PAGE_SIZE); }} style={({ pressed }) => [styles.filter, selected && styles.filterSelected, pressed && styles.filterPressed]}><Text style={[styles.filterText, selected && styles.filterTextSelected]}>{item.label}</Text></Pressable>;
             })}</View>
           </Card>
         )}
-        {referrals.isError ? (
+        <RefreshNotice failed={[referrals.isRefetchError]} />
+        {referrals.isLoadingError ? (
           <>
             <InlineNotice tone="error">{getErrorMessage(referrals.error, 'Could not load referrals.')}</InlineNotice>
             <Button variant="secondary" onPress={refresh} loading={refreshing}>Try again</Button>
@@ -77,27 +82,37 @@ export default function PatientsScreen() {
               <Text accessibilityRole="header" style={styles.resultsTitle}>{referralId ? 'Referral details' : 'Referral records'}</Text>
               {referralId ? null : <Text style={styles.muted}>{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</Text>}
             </View>
-            {filtered.map((item) => (
-              <View key={item.id} style={styles.patientRecord}>
-                <View style={styles.cardHead}>
-                  <View style={styles.patientIdentity}>
-                    <Text style={styles.name}>{item.patient_name}</Text>
-                    <Text style={styles.phone}>{item.patient_phone_e164}</Text>
-                  </View>
-                  <StatusBadge status={item.status} />
-                </View>
-                <View style={styles.metaRow}><Text style={styles.metaLabel}>Treatment required</Text><Text style={styles.metaValue}>{item.service_interest || 'Not specified'}</Text></View>
-                <View style={styles.metaRow}><Text style={styles.metaLabel}>Visit date</Text><Text style={styles.metaValue}>{item.visit_date ? formatReferralDate(item.visit_date) : 'Not scheduled'}</Text></View>
-                <View style={styles.metaRow}><Text style={styles.metaLabel}>Date added</Text><Text style={styles.metaValue}>{formatReferralDate(item.referral_date, item.created_at)}</Text></View>
-                {item.converted_at ? <View style={styles.metaRow}><Text style={styles.metaLabel}>Converted</Text><Text style={styles.metaValue}>{formatDate(item.converted_at)}</Text></View> : null}
-              </View>
-            ))}
+            {filtered.slice(0, limit).map((item) => <PatientRecord key={item.id} item={item} />)}
+            {filtered.length > limit ? (
+              <View style={styles.patientRecord}><Button variant="secondary" onPress={() => setLimit(limit + PAGE_SIZE)}>Show more patients</Button></View>
+            ) : null}
           </Card>
         )}
       </View>
     </Screen>
   );
 }
+
+/** One row. Rows that did not change are skipped while the list is searched, filtered or refreshed. */
+const PatientRecord = memo(function PatientRecord({ item }: { item: Referral }) {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
+  return (
+    <View style={styles.patientRecord}>
+      <View style={styles.cardHead}>
+        <View style={styles.patientIdentity}>
+          <Text style={styles.name}>{item.patient_name}</Text>
+          <Text style={styles.phone}>{item.patient_phone_e164}</Text>
+        </View>
+        <StatusBadge status={item.status} />
+      </View>
+      <View style={styles.metaRow}><Text style={styles.metaLabel}>Treatment required</Text><Text style={styles.metaValue}>{item.service_interest || 'Not specified'}</Text></View>
+      <View style={styles.metaRow}><Text style={styles.metaLabel}>Visit date</Text><Text style={styles.metaValue}>{item.visit_date ? formatReferralDate(item.visit_date) : 'Not scheduled'}</Text></View>
+      <View style={styles.metaRow}><Text style={styles.metaLabel}>Date added</Text><Text style={styles.metaValue}>{formatReferralDate(item.referral_date, item.created_at)}</Text></View>
+      {item.converted_at ? <View style={styles.metaRow}><Text style={styles.metaLabel}>Converted</Text><Text style={styles.metaValue}>{formatDate(item.converted_at)}</Text></View> : null}
+    </View>
+  );
+});
 
 function LoadingReferrals() {
   const colors = useAppColors();

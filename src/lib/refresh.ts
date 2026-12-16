@@ -22,6 +22,20 @@ export function useScreenActive() {
   return focused && active;
 }
 
+/**
+ * Query options for information that changes while someone is looking at it, such as a booking the
+ * clinic confirms. It is fetched when its screen opens and every few seconds after that.
+ */
+export function useLiveOptions(allowed = true) {
+  const screenActive = useScreenActive();
+  return {
+    enabled: allowed && screenActive,
+    staleTime: 0,
+    // Data that never loaded keeps its error and "Try again" on screen instead of flashing back to loading.
+    refetchInterval: (query: { state: { data?: unknown } }) => query.state.data === undefined ? false as const : LIVE_REFRESH_MS,
+  };
+}
+
 type Refetchable = { refetch: (options?: RefetchOptions) => Promise<unknown> };
 
 /**

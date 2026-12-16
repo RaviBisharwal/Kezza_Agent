@@ -3,6 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments }
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { ConnectionLost } from '@/components/ConnectionLost';
 import { useAppColors } from '@/constants/theme';
 import { queryClient } from '@/lib/query-client';
 import { sessionHome, useAuthStore, useSessionRole } from '@/store/auth-store';
@@ -35,6 +36,7 @@ function RouteGuard({ hydrated, role }: { hydrated: boolean; role: Role }) {
 export default function RootLayout() {
   const hydrate = useAuthStore((state) => state.hydrate);
   const isHydrated = useAuthStore((state) => state.isHydrated);
+  const restoreFailed = useAuthStore((state) => state.restoreFailed);
   const role = useSessionRole();
   const hydrateTheme = useThemeStore((state) => state.hydrate);
   const themeMode = useThemeStore((state) => state.mode);
@@ -64,6 +66,7 @@ export default function RootLayout() {
               screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}
               screenLayout={({ children, route }) => {
                 if (isHydrated && canOpenRoute(route.name, role)) return <>{children}</>;
+                if (restoreFailed) return <ConnectionLost />;
                 return <View style={styles.loading}><ActivityIndicator color={colors.teal} accessibilityLabel="Restoring session" /></View>;
               }}
             >

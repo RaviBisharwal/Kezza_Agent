@@ -44,6 +44,8 @@ export function currentSessionHome() {
 
 type AuthState = {
   isHydrated: boolean;
+  /** The saved session could not be checked because Kezza did not answer. It is kept, and `hydrate` can run again. */
+  restoreFailed: boolean;
   accessToken: string | null;
   user: AgentUser | null;
   activeApp: PartnerApp | null;
@@ -131,6 +133,7 @@ async function removeLegacyCredentials() {
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   isHydrated: false,
+  restoreFailed: false,
   accessToken: null,
   user: null,
   activeApp: null,
@@ -140,19 +143,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       await removeLegacyCredentials().catch(() => {});
       const accessToken = usesBrowserSession ? null : await SecureStore.getItemAsync(SESSION_KEY, STORAGE_OPTIONS);
-      if (!usesBrowserSession && !accessToken) return;
+      if (!usesBrowserSession && !accessToken) {
+        set({ isHydrated: true });
+        return;
+      }
       const user = await loadProfile(accessToken);
       const activeApp = user ? await readActiveApp(user) : null;
       if (user && get().sessionVersion === sessionVersion) set({ user, accessToken, activeApp });
     } catch (error) {
+      if (isAxiosError(error) && (!error.response || error.response.status >= 500)) {
+        set({ restoreFailed: true });
+        return;
+      }
       if (!usesBrowserSession && isAxiosError(error) && error.response?.status === 401) {
         await serializeStorage(async () => {
           if (get().sessionVersion === sessionVersion) await SecureStore.deleteItemAsync(SESSION_KEY, STORAGE_OPTIONS);
         }).catch(() => {});
       }
-    } finally {
-      set({ isHydrated: true });
     }
+    set({ isHydrated: true, restoreFailed: false });
   },
   signIn: async (accessToken, profile) => {
     let user = toUser(profile);

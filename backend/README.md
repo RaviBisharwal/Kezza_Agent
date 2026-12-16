@@ -84,6 +84,8 @@ The API saves the referral in PostgreSQL first. When export is enabled, the back
 
 The table columns are **S.No.**, **Referral agent name**, **Patient name**, **Mobile no.**, **Treatment required**, **Visit date**, and **Date added**. The number follows the row position. Mobile numbers retain their `+91` prefix. Both date columns are sortable, and Date added uses the referral's creation date in India Standard Time. Referrals without a visit date have a blank cell. Previously delivered rows remain where they were exported.
 
+To add a lead with a tool such as DBeaver, fill in `patient_name`, `patient_phone_e164` (starting with `+91`) and `referring_agent_id` in `referrals`, then commit. The database fills in the ID, date and status. Prefer the app's form: only it checks for duplicate numbers and credits the partner's coins.
+
 If no rows appear, look for `Google Sheets lead export` in the API logs. `DefaultCredentialsError` means the backend could not load Google credentials. An HTTP 403 means the API or spreadsheet access should be checked. The referral is still saved in PostgreSQL when Sheets is unavailable.
 
 ## Provision an administrator

@@ -15,6 +15,8 @@ def today_ist() -> date:
 class Referral(Base):
     __tablename__ = "referrals"
 
+    # PostgreSQL also fills in `id` and `referral_date` (migration b7e4d2a91c36), so a lead can be
+    # added with a database tool. SQLite, used by the tests, has no equivalent defaults.
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         primary_key=True,

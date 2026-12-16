@@ -8,6 +8,7 @@ import { useAppointmentChange, useAppointmentClock, useAppointments, useDoctors,
 import { AppointmentSummary, formatSlot, PatientError, PatientLoading } from '@/features/patient/PatientUI';
 import type { Appointment, Doctor, Slot } from '@/features/patient/types';
 import { getErrorMessage } from '@/lib/errors';
+import { useManualRefresh } from '@/lib/refresh';
 
 export default function PatientAppointments() {
   const colors = useAppColors();
@@ -21,6 +22,7 @@ export default function PatientAppointments() {
   const [cancelTarget, setCancelTarget] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const slots = useSlots(selection?.doctor.id ?? null);
+  const { refreshing, refresh } = useManualRefresh(selection ? [appointments, doctors, slots] : [appointments, doctors]);
   const offer = selectedSlot && slots.data?.some((slot) => slot.id === selectedSlot.id) ? selectedSlot : null;
 
   function chooseDoctor(doctor: Doctor, appointmentId?: string) {
@@ -33,12 +35,6 @@ export default function PatientAppointments() {
   function rescheduleAppointment(appointment: Appointment) {
     const doctor = doctors.data?.find((item) => item.id === appointment.doctor_id);
     if (doctor) chooseDoctor(doctor, appointment.id);
-  }
-
-  function refresh() {
-    void appointments.refetch();
-    void doctors.refetch();
-    if (selection) void slots.refetch();
   }
 
   async function submitBooking() {
@@ -70,7 +66,7 @@ export default function PatientAppointments() {
 
   return (
     <Screen refreshControl={
-      <RefreshControl refreshing={appointments.isRefetching || doctors.isRefetching || slots.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />
+      <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />
     }>
       <PageHeading title="Appointments" subtitle="Book, reschedule or cancel your consultations." />
       {message ? <InlineNotice tone={message.tone}>{message.text}</InlineNotice> : null}

@@ -9,6 +9,7 @@ import { usePatientPayments, usePatientWallet } from '@/features/patient/hooks';
 import { formatPoints, PatientActivityList, PatientBalance, PatientError, PatientLoading } from '@/features/patient/PatientUI';
 import type { RedemptionRules } from '@/features/patient/types';
 import { formatDate, formatMoney } from '@/lib/format';
+import { useManualRefresh } from '@/lib/refresh';
 
 const pageSize = 20;
 
@@ -17,19 +18,15 @@ export default function PatientWalletScreen() {
   const styles = createStyles(colors);
   const wallet = usePatientWallet();
   const payments = usePatientPayments();
+  const { refreshing, refresh } = useManualRefresh([wallet, payments]);
   const [ledgerLimit, setLedgerLimit] = useState(pageSize);
   const [paymentLimit, setPaymentLimit] = useState(pageSize);
   const currentEntries = wallet.data?.ledger.filter((entry) => entry.policy_version === 'inr_v1') ?? [];
   const historicalEntries = wallet.data?.ledger.filter((entry) => entry.policy_version === 'legacy_zar_v1') ?? [];
 
-  function refresh() {
-    void wallet.refetch();
-    void payments.refetch();
-  }
-
   return (
     <Screen refreshControl={
-      <RefreshControl refreshing={wallet.isRefetching || payments.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />
+      <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />
     }>
       <PageHeading title="My Wallet" subtitle="Your Kezza Coins, treatment credit and payments." />
       {wallet.isLoading ? <PatientLoading label="Loading your wallet…" /> : null}

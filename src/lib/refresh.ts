@@ -5,7 +5,7 @@ type Refetchable = { refetch: (options?: RefetchOptions) => Promise<unknown> };
 
 /**
  * Pull-to-refresh for a screen's queries. The spinner shows only while a refresh the person
- * asked for is running; a query's own `isRefetching` also turns on for every background poll.
+ * asked for is running; a query's own `isRefetching` also turns on for every background refetch.
  */
 export function useManualRefresh(queries: readonly Refetchable[]) {
   const [refreshing, setRefreshing] = useState(false);

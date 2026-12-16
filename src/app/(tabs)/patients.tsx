@@ -11,6 +11,7 @@ import { formatReferralDate } from '@/features/referrals/dates';
 import type { ReferralStatus } from '@/features/referrals/types';
 import { formatDate } from '@/lib/format';
 import { getErrorMessage } from '@/lib/errors';
+import { useManualRefresh } from '@/lib/refresh';
 
 const filters: { label: string; value: 'all' | ReferralStatus }[] = [
   { label: 'All', value: 'all' }, { label: 'Registered', value: 'registered' }, { label: 'In progress', value: 'contacted' }, { label: 'Converted', value: 'converted' },
@@ -20,6 +21,7 @@ export default function PatientsScreen() {
   const colors = useAppColors();
   const styles = createStyles(colors);
   const referrals = useAgentReferrals();
+  const { refreshing, refresh } = useManualRefresh([referrals]);
   const { referralId } = useLocalSearchParams<{ referralId?: string }>();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | ReferralStatus>('all');
@@ -36,7 +38,7 @@ export default function PatientsScreen() {
   }, [filter, referralId, referrals.data, search]);
 
   return (
-    <Screen wide refreshControl={<RefreshControl refreshing={referrals.isRefetching} onRefresh={() => void referrals.refetch()} tintColor={colors.teal} />}>
+    <Screen wide refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.teal} />}>
       <View style={styles.workspace}>
         <View style={styles.pageHeader}>
           <PageHeading title="Patients" subtitle="Patients you referred and where each one is." />

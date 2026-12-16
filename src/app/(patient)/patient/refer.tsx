@@ -12,6 +12,7 @@ import { useCreatePatientInvitation, usePatientAttribution, usePatientInvitation
 import { formatPoints, PatientError, PatientLoading } from '@/features/patient/PatientUI';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
+import { useManualRefresh } from '@/lib/refresh';
 import { useAuthStore } from '@/store/auth-store';
 
 export default function PatientReferralScreen() {
@@ -22,6 +23,7 @@ export default function PatientReferralScreen() {
   const chooseApp = useAuthStore((state) => state.chooseApp);
   const attribution = usePatientAttribution();
   const invitation = usePatientInvitation(!isPartner);
+  const { refreshing, refresh } = useManualRefresh(isPartner ? [attribution] : [attribution, invitation]);
   const createInvitation = useCreatePatientInvitation();
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const data = attribution.data;
@@ -46,13 +48,8 @@ export default function PatientReferralScreen() {
     }
   }
 
-  function refresh() {
-    void attribution.refetch();
-    if (!isPartner) void invitation.refetch();
-  }
-
   return (
-    <Screen refreshControl={<RefreshControl refreshing={attribution.isRefetching || invitation.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />}>
+    <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />}>
       <PageHeading title="Refer a Friend" subtitle="Invite friends and family to Kezza Healthcare." />
       {isPartner ? (
         <Card>

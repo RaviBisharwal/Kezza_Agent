@@ -9,6 +9,7 @@ import { StatTile } from '@/components/StatTile';
 import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { useAppointmentClock, useAppointments, usePatientDashboard, usePatientInvitation } from '@/features/patient/hooks';
 import { AppointmentSummary, formatPoints, PatientActivityList, PatientBalance, PatientError, PatientLoading } from '@/features/patient/PatientUI';
+import { useManualRefresh } from '@/lib/refresh';
 import { useAuthStore } from '@/store/auth-store';
 
 const visitsRoute = '/(patient)/patient/appointments';
@@ -27,21 +28,16 @@ export default function PatientHome() {
   const dashboard = usePatientDashboard();
   const invitation = usePatientInvitation();
   const appointments = useAppointments(true);
+  const { refreshing, refresh } = useManualRefresh([dashboard, invitation, appointments]);
   const now = useAppointmentClock();
   const upcoming = appointments.data?.filter((item) => (
     item.status !== 'completed' && item.status !== 'cancelled' && Date.parse(item.starts_at) >= now
   )).sort((first, second) => Date.parse(first.starts_at) - Date.parse(second.starts_at))[0];
   const branch = dashboard.data?.preferred_branch;
 
-  function refresh() {
-    void dashboard.refetch();
-    void invitation.refetch();
-    void appointments.refetch();
-  }
-
   return (
     <Screen refreshControl={
-      <RefreshControl refreshing={dashboard.isRefetching || appointments.isRefetching || invitation.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />
+      <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />
     }>
       <AppHeader action={{ icon: 'bell', label: 'Wallet activity', onPress: () => router.navigate(walletRoute) }} />
       <Reveal offset={8}>

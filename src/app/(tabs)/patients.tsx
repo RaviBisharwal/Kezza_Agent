@@ -64,12 +64,12 @@ export default function PatientsScreen() {
         {referrals.isError ? (
           <>
             <InlineNotice tone="error">{getErrorMessage(referrals.error, 'Could not load referrals.')}</InlineNotice>
-            <Button variant="secondary" onPress={() => void referrals.refetch()} loading={referrals.isRefetching}>Try again</Button>
+            <Button variant="secondary" onPress={refresh} loading={refreshing}>Try again</Button>
           </>
         ) : null}
-        {referrals.isLoading || (referralId && referrals.isRefetching && filtered.length === 0) ? <Card><Text style={styles.muted}>Loading referral records…</Text></Card> : !referrals.data ? null : filtered.length === 0 && referralId ? (
-          <Card><Text style={styles.emptyTitle}>Referral unavailable</Text><Text style={styles.muted}>Check your Patients list or contact the clinic for help.</Text></Card>
-        ) : filtered.length === 0 ? (
+        {referralId && filtered.length === 0 && (referrals.data || referrals.isLoading) ? (
+          <MissingReferral key={referralId} listUpdatedAt={referrals.dataUpdatedAt} failed={referrals.isError} />
+        ) : referrals.isLoading ? <LoadingReferrals /> : !referrals.data ? null : filtered.length === 0 ? (
           <Card><Text style={styles.emptyTitle}>{(referrals.data ?? []).length ? 'No matching referrals' : 'No patients added yet'}</Text><Text style={styles.muted}>{(referrals.data ?? []).length ? 'Try a different search or status filter.' : 'Add a lead to create your first tracked referral.'}</Text></Card>
         ) : (
           <Card style={styles.results}>
@@ -97,6 +97,24 @@ export default function PatientsScreen() {
       </View>
     </Screen>
   );
+}
+
+function LoadingReferrals() {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
+  return <Card><Text style={styles.muted}>Loading referral records…</Text></Card>;
+}
+
+/**
+ * An opened referral that is not in the list. It can be newer than the list, so one fresh copy
+ * has to arrive before the referral is called unavailable; later refreshes leave the text alone.
+ */
+function MissingReferral({ listUpdatedAt, failed }: { listUpdatedAt: number; failed: boolean }) {
+  const colors = useAppColors();
+  const styles = createStyles(colors);
+  const [openedWith] = useState(listUpdatedAt);
+  if (listUpdatedAt === openedWith && !failed) return <LoadingReferrals />;
+  return <Card><Text style={styles.emptyTitle}>Referral unavailable</Text><Text style={styles.muted}>Check your Patients list or contact the clinic for help.</Text></Card>;
 }
 
 function createStyles(colors: ThemeColors) { return StyleSheet.create({

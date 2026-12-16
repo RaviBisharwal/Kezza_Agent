@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { api } from '@/lib/api';
 import { AppError, getErrorMessage } from '@/lib/errors';
+import { LIVE_REFRESH_MS, useScreenActive } from '@/lib/refresh';
+import { useAuthStore } from '@/store/auth-store';
 import { parseReferralDate } from './dates';
 import type { CreateLeadPayload, PartnerNetworkMember, Referral, ReferralBranch, ReferralCodeInfo } from './types';
 
@@ -42,8 +44,24 @@ function isReferralCodeInfo(value: unknown): value is ReferralCodeInfo {
     && Number.isFinite(summary.converted_count);
 }
 
+/**
+ * Patients and partners change when the clinic or another partner acts, so their lists refresh on
+ * their own, like the wallet, while a signed-in partner has the screen in front.
+ */
+function useLiveList() {
+  const isPartner = useAuthStore((state) => Boolean(state.user?.agentId));
+  const screenActive = useScreenActive();
+  return {
+    enabled: isPartner && screenActive,
+    staleTime: 0,
+    // A list that never loaded keeps its error and "Try again" on screen instead of flashing back to loading.
+    refetchInterval: (query: { state: { data?: unknown } }) => query.state.data === undefined ? false as const : LIVE_REFRESH_MS,
+  };
+}
+
 export function useAgentReferrals() {
   return useQuery({
+    ...useLiveList(),
     queryKey: referralKeys.list,
     queryFn: async ({ signal }) => {
       const { data } = await api.get<unknown>('/referrals', { signal });
@@ -67,6 +85,7 @@ function isPartnerNetworkMember(value: unknown): value is PartnerNetworkMember {
 /** Partners who joined with the signed-in partner's code. */
 export function usePartnerNetwork() {
   return useQuery({
+    ...useLiveList(),
     queryKey: referralKeys.network,
     queryFn: async ({ signal }) => {
       const { data } = await api.get<unknown>('/referrals/network', { signal });

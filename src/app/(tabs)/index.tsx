@@ -40,8 +40,9 @@ export default function OverviewScreen() {
   const code = sharing.query;
   const { refreshing, refresh } = useManualRefresh([referrals, code, rewards, earnings, network]);
   const items = referrals.data ?? [];
-  const total = code.data?.total_referrals ?? (referrals.data ? items.length : null);
-  const converted = code.data?.converted_count ?? (referrals.data ? items.filter((item) => item.status === 'converted').length : null);
+  // The patient list refreshes while Home is open. The code summary does not, so it only fills in until the list arrives.
+  const total = referrals.data ? items.length : code.data?.total_referrals ?? null;
+  const converted = referrals.data ? items.filter((item) => item.status === 'converted').length : code.data?.converted_count ?? null;
   const open = referrals.data ? items.filter((item) => OPEN_STATUSES.has(item.status)).length : null;
   const inr = earnings.data?.earnings_by_currency.INR;
   const name = user?.fullName.trim() || 'Kezza partner';

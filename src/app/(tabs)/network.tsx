@@ -61,7 +61,7 @@ export default function NetworkScreen() {
         {network.isError ? (
           <>
             <InlineNotice tone="error">{getErrorMessage(network.error, 'Could not load your network.')}</InlineNotice>
-            <Button variant="secondary" loading={network.isRefetching} onPress={() => void network.refetch()}>Try again</Button>
+            <Button variant="secondary" loading={refreshing} onPress={refresh}>Try again</Button>
           </>
         ) : null}
 

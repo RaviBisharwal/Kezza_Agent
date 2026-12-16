@@ -1,5 +1,26 @@
-import { useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import { useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import type { RefetchOptions } from '@tanstack/react-query';
+
+/** How often the screen in front asks the API for new data. */
+export const LIVE_REFRESH_MS = 5_000;
+
+function subscribeToAppState(onChange: () => void) {
+  const subscription = AppState.addEventListener('change', onChange);
+  return () => subscription.remove();
+}
+
+function isAppActive() {
+  return AppState.currentState === 'active' || AppState.currentState == null;
+}
+
+/** True while this screen is in front and the app is open, the only time live data is requested. */
+export function useScreenActive() {
+  const focused = useIsFocused();
+  const active = useSyncExternalStore(subscribeToAppState, isAppActive, () => true);
+  return focused && active;
+}
 
 type Refetchable = { refetch: (options?: RefetchOptions) => Promise<unknown> };
 

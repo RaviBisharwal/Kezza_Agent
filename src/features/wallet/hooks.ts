@@ -1,22 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useIsFocused } from 'expo-router';
-import { useEffect, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { useEffect } from 'react';
 import { api } from '@/lib/api';
 import { AppError } from '@/lib/errors';
+import { LIVE_REFRESH_MS, useScreenActive } from '@/lib/refresh';
 import { useAuthStore } from '@/store/auth-store';
 import type { AgentEarnings, AgentRewards, CommissionEntry, CurrencyTotals, PointCycle, RewardClaim } from './types';
-
-const EARNINGS_REFRESH_INTERVAL_MS = 5_000;
-
-function subscribeToAppState(onChange: () => void) {
-  const subscription = AppState.addEventListener('change', onChange);
-  return () => subscription.remove();
-}
-
-function isAppActive() {
-  return AppState.currentState === 'active' || AppState.currentState == null;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -61,9 +49,8 @@ function isAgentEarnings(value: unknown): value is AgentEarnings {
 
 export function useAgentEarnings() {
   const agentId = useAuthStore((state) => state.user?.agentId);
-  const focused = useIsFocused();
-  const active = useSyncExternalStore(subscribeToAppState, isAppActive, () => true);
-  const shouldRefresh = Boolean(agentId) && focused && active;
+  const screenActive = useScreenActive();
+  const shouldRefresh = Boolean(agentId) && screenActive;
   const earnings = useQuery({
     queryKey: ['agent-earnings', agentId],
     enabled: shouldRefresh,
@@ -72,7 +59,7 @@ export function useAgentEarnings() {
       if (!isAgentEarnings(data)) throw new AppError('The API returned an invalid earnings report.');
       return data;
     },
-    refetchInterval: shouldRefresh ? EARNINGS_REFRESH_INTERVAL_MS : false,
+    refetchInterval: shouldRefresh ? LIVE_REFRESH_MS : false,
   });
   const { refetch } = earnings;
   useEffect(() => {
@@ -127,13 +114,12 @@ function isAgentRewards(value: unknown): value is AgentRewards {
 
 export function useAgentRewards() {
   const agentId = useAuthStore((state) => state.user?.agentId);
-  const focused = useIsFocused();
-  const active = useSyncExternalStore(subscribeToAppState, isAppActive, () => true);
+  const screenActive = useScreenActive();
   return useQuery({
     queryKey: ['agent-rewards', agentId],
-    enabled: Boolean(agentId) && focused && active,
+    enabled: Boolean(agentId) && screenActive,
     staleTime: 0,
-    refetchInterval: EARNINGS_REFRESH_INTERVAL_MS,
+    refetchInterval: LIVE_REFRESH_MS,
     queryFn: async ({ signal }) => {
       const { data } = await api.get<unknown>('/wallet/agent/rewards', { signal });
       if (!isAgentRewards(data)) throw new AppError('Could not read the reward wallet. Refresh and try again.');

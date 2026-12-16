@@ -35,6 +35,8 @@ The FastAPI service is included in this project under `backend/`. It runs separa
 
 Native authenticated requests use a server-issued bearer token stored with SecureStore. Web requests use the API session cookie. Both connect to the same FastAPI service and PostgreSQL database.
 
+The partner app asks for the patient list, the partner network and the wallet again every 5 seconds while a screen that shows them is in front. Requests stop when the person moves to another screen or leaves the app, and start again as soon as they return.
+
 ## Current admin dashboard coverage
 
 The admin screen uses the existing FastAPI/JWT stack. Its workflow is: sign in as a provisioned admin, review live overview totals, inspect recent referrals and branch revenue, search a patient and optionally issue a reasoned points credit, then review and approve pending commissions. Manual point credits are append-only ledger entries tied to the acting admin and reason, and only a super admin can make them. Commission approval and points credit refresh the relevant overview data.

@@ -87,7 +87,7 @@ cd backend
 ## API and privacy notes
 
 - `EXPO_PUBLIC_API_URL` is bundled into the client and is not a place for secrets.
-- The agent confirms the patient agreed to referral follow-up. Google Sheets export has a separate, optional consent checkbox. The backend records that opt-in with a timestamp.
+- The agent confirms the patient agreed to referral follow-up and to the clinic keeping the details in its Google Sheet. The backend records both with a timestamp. The export sends every lead, including patients who sign up with a referral code; the sign-up form tells them.
 - The signed-in role opens its own workspace. A partner who also holds a patient wallet can switch between the two apps.
 - API permissions remain enforced by JWT checks on the server; client-side route guards only control navigation.
 

@@ -99,6 +99,7 @@ export default function RegisterScreen() {
       ) : null}
       <FormField label="Full name" value={name} onChangeText={setName} placeholder="Enter your full name" autoCapitalize="words" maxLength={150} leadingIcon="user" />
       <FormField label="Referral code (optional)" value={referralCode} onChangeText={setReferralCode} placeholder="AGT-XXXXXX" autoCapitalize="characters" maxLength={40} leadingIcon="tag" />
+      {role === 'patient' && referralCode.trim() ? <Text style={styles.note}>With a referral code, the clinic also keeps your name and mobile number in its Google Sheet for follow-up.</Text> : null}
       {invitation && role === 'patient' ? <Button variant="quiet" onPress={() => { clearPatientInvitation(); setInvitation(null); setError(''); }}>Remove patient invitation</Button> : null}
       <Text style={styles.note}>Verified mobile number ends in {phone.slice(-4)}.</Text>
       {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}

@@ -79,7 +79,7 @@ A redemption appends a `redemption` entry to `points_ledger` and a row to `patie
 
 ## Consent boundary
 
-The mobile form sends `follow_up_consent: true` after the agent confirms the patient's agreement. Production rejects an omitted or false confirmation, and the server records when it accepted the confirmation. Release the updated client before enabling this backend in production so agent forms can submit the confirmation. The optional `sheet_export_consent` records a separate, timestamped opt-in for Google Sheets. `visit_date` stores the planned visit. `referral_date` records the date the referral was added and defaults to the current date in India when omitted. Both use `YYYY-MM-DD`.
+The mobile form sends `follow_up_consent: true` after the agent confirms the patient's agreement. Production rejects an omitted or false confirmation, and the server records when it accepted the confirmation. Release the updated client before enabling this backend in production so agent forms can submit the confirmation. `sheet_export_consent` records when the patient agreed to the clinic's Google Sheet; the form's single consent covers both. The export sends every lead, so `sheet_export_state` in the response is `queued`, or `awaiting_configuration` until a sheet is set up. `visit_date` stores the planned visit. `referral_date` records the date the referral was added and defaults to the current date in India when omitted. Both use `YYYY-MM-DD`.
 
 Existing accounts and leads owned by another agent return the same generic unavailable message. The API only returns an existing referral ID to its referring agent. A lead for an unregistered patient stays available for attribution when the patient verifies their phone and signs up.
 

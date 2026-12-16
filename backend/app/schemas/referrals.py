@@ -46,7 +46,7 @@ class ReferralResponseSchema(BaseModel):
 
 class CreatedReferralSchema(ReferralResponseSchema):
     referral_points_awarded: int
-    sheet_export_state: Literal["not_requested", "queued", "awaiting_configuration"]
+    sheet_export_state: Literal["queued", "awaiting_configuration"]
 
 
 class AgentReferralCodeSchema(BaseModel):

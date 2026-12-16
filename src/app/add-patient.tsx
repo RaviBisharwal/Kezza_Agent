@@ -36,7 +36,6 @@ export default function AddPatientScreen() {
   const [visitDate, setVisitDate] = useState('');
   const [branchId, setBranchId] = useState('');
   const [branchPickerOpen, setBranchPickerOpen] = useState(false);
-  const [sheetExportConsent, setSheetExportConsent] = useState(false);
   const [error, setError] = useState('');
   const [serviceError, setServiceError] = useState('');
   const [duplicate, setDuplicate] = useState<{ phone: string; error: DuplicateReferralError }>();
@@ -75,7 +74,7 @@ export default function AddPatientScreen() {
         visit_date: visitDate,
         preferred_branch_id: branchId || undefined,
         follow_up_consent: true,
-        sheet_export_consent: sheetExportConsent,
+        sheet_export_consent: true,
       });
     } catch (caught) {
       if (caught instanceof DuplicateReferralError) {
@@ -106,7 +105,7 @@ export default function AddPatientScreen() {
             <Text style={styles.muted}>+{createLead.data.referral_points_awarded} Kezza Coins added to your wallet.</Text>
           ) : null}
           {createLead.data.sheet_export_state === 'queued' ? <Text style={styles.muted}>Queued for Google Sheets sync.</Text> : null}
-          {createLead.data.sheet_export_state === 'awaiting_configuration' ? <Text style={styles.muted}>Google Sheets consent saved. Sync will start once the clinic connects its sheet.</Text> : null}
+          {createLead.data.sheet_export_state === 'awaiting_configuration' ? <Text style={styles.muted}>Google Sheets sync will start once the clinic connects its sheet.</Text> : null}
         </Card>
         <Button onPress={dismissModal}>Done</Button>
         <Button variant="secondary" onPress={() => {
@@ -120,7 +119,6 @@ export default function AddPatientScreen() {
           setVisitDate('');
           setBranchId('');
           setBranchPickerOpen(false);
-          setSheetExportConsent(false);
         }}>Add another patient</Button>
       </Screen>
     );
@@ -230,16 +228,9 @@ export default function AddPatientScreen() {
       </Card>
       <Card>
         <Text accessibilityRole="header" style={styles.sectionHeader}>Patient consent</Text>
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent((c) => !c)} style={({ pressed }) => [styles.consentRow, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => { setConsent((c) => !c); setError(''); }} style={({ pressed }) => [styles.consentRow, pressed && styles.pressed]}>
           <View style={[styles.checkbox, consent && styles.checked]}>{consent ? <Text style={styles.check}>✓</Text> : null}</View>
-          <Text style={styles.consentText}>The patient has agreed that I may share these details with Kezza for referral follow-up.</Text>
-        </Pressable>
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: sheetExportConsent }} onPress={() => setSheetExportConsent((checked) => !checked)} style={({ pressed }) => [styles.consentRow, styles.consentRowDivider, pressed && styles.pressed]}>
-          <View style={[styles.checkbox, sheetExportConsent && styles.checked]} aria-hidden>{sheetExportConsent ? <Text style={styles.check}>✓</Text> : null}</View>
-          <View style={styles.consentCopy}>
-            <Text style={styles.consentTitle}>Patient agrees to Google Sheets export (optional)</Text>
-            <Text style={styles.consentDetails}>Kezza may send the patient’s name, mobile number, treatment and visit date to the clinic’s Google Sheet with the referring agent’s name.</Text>
-          </View>
+          <Text style={styles.consentText}>The patient has agreed that I may share these details with Kezza for referral follow-up, and that the clinic may keep them in its Google Sheet with my name.</Text>
         </Pressable>
       </Card>
       <View style={styles.actions}>
@@ -278,14 +269,10 @@ function createStyles(colors: ThemeColors) { return StyleSheet.create({
   clearButton: { minHeight: 36, paddingHorizontal: Space.xs, justifyContent: 'center' },
   clearSelection: { color: colors.tealDark, fontSize: 13, fontWeight: '600' },
   consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Space.md, paddingVertical: Space.xs },
-  consentRowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, paddingTop: Space.md },
   checkbox: { width: 20, height: 20, borderRadius: 4, borderWidth: 1, borderColor: colors.inkMuted, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   checked: { backgroundColor: colors.teal, borderColor: colors.teal },
   check: { color: colors.onTeal, fontSize: 13, fontWeight: '700' },
   consentText: { flex: 1, color: colors.ink, fontSize: 13, lineHeight: 19 },
-  consentCopy: { flex: 1, gap: Space.xs },
-  consentTitle: { color: colors.ink, fontSize: 13, lineHeight: 19, fontWeight: '700' },
-  consentDetails: { color: colors.inkMuted, fontSize: 12, lineHeight: 18 },
   successHeading: { flexDirection: 'row', gap: Space.md, alignItems: 'center' },
   successMark: { backgroundColor: colors.greenSoft, width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   successIcon: { color: colors.green, fontSize: 17, fontWeight: '700' },

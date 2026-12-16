@@ -75,12 +75,12 @@ How failures behave:
 
 ## Google Sheets lead export
 
-The API saves the referral in PostgreSQL first. When export is enabled, the background worker sends leads with the patient's Google Sheets consent. Failed deliveries retry automatically using the same referral ID to prevent duplicate rows.
+The API saves the referral in PostgreSQL first. When export is enabled, the background worker sends every lead in the `referrals` table, oldest first: those added in the app, patients who signed up with a referral code, and rows added with a database tool. Failed deliveries retry automatically using the same referral ID to prevent duplicate rows. Changing or deleting a lead later does not change its row in the sheet.
 
 1. Enable the Google Sheets API for the service account's Google Cloud project. Keep the spreadsheet sharing restricted and grant Editor access to the service account email and the authorized clinic staff who need the data.
 2. From the project root, install the optional auth dependency with `backend/.venv/bin/python -m pip install -r backend/requirements-sheets.txt`. Apply the backend migrations before enabling export.
 3. In `backend/.env`, set `GOOGLE_SHEETS_EXPORT_ENABLED=true` and `GOOGLE_SHEETS_SPREADSHEET_ID` to the ID in the spreadsheet URL. Configure Google Application Default Credentials for the backend. If using a local service account key, keep it outside the repository and set `GOOGLE_APPLICATION_CREDENTIALS` to its absolute file path. Restart the API.
-4. Leave `GOOGLE_SHEETS_TAB_ID` blank to let the worker create the `Kezza Referrals` tab and table when the backend starts. To use an existing table, name it `Kezza Referrals`, place its headers in `A1:G1`, and set `GOOGLE_SHEETS_TAB_ID` to that tab's numeric `gid`.
+4. Leave `GOOGLE_SHEETS_TAB_ID` blank to let the worker create the `Kezza Referrals` tab and table, as the first tab, when the backend starts. To use an existing table, name it `Kezza Referrals`, place its headers in `A1:G1`, and set `GOOGLE_SHEETS_TAB_ID` to that tab's numeric `gid`.
 
 The table columns are **S.No.**, **Referral agent name**, **Patient name**, **Mobile no.**, **Treatment required**, **Visit date**, and **Date added**. The number follows the row position. Mobile numbers retain their `+91` prefix. Both date columns are sortable, and Date added uses the referral's creation date in India Standard Time. Referrals without a visit date have a blank cell. Previously delivered rows remain where they were exported.
 

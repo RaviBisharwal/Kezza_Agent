@@ -1,4 +1,4 @@
-"""Deliver opted-in referrals to a configured Google Sheet."""
+"""Deliver every referral to a configured Google Sheet."""
 
 import asyncio
 import logging
@@ -99,6 +99,7 @@ class SheetsWriter:
         requests = [{"addSheet": {"properties": {
             "sheetId": sheet_id,
             "title": REFERRALS_TABLE,
+            "index": 0,  # The spreadsheet opens on its first tab.
             "gridProperties": {"rowCount": 100, "columnCount": len(REFERRAL_HEADERS), "frozenRowCount": 1},
         }}}, {"addTable": {"table": {
             "name": REFERRALS_TABLE,
@@ -220,11 +221,10 @@ def export_next(db: Session, writer: SheetsWriter) -> bool:
         .join(User, User.id == Agent.user_id)
         .outerjoin(ReferralSheetExport, ReferralSheetExport.referral_id == Referral.id)
         .where(
-            Referral.sheet_export_consented_at.is_not(None),
             ReferralSheetExport.exported_at.is_(None),
             or_(ReferralSheetExport.retry_at.is_(None), ReferralSheetExport.retry_at <= now),
         )
-        .order_by(Referral.sheet_export_consented_at, Referral.id)
+        .order_by(Referral.created_at, Referral.id)
         .limit(1)
         .with_for_update(of=Referral, skip_locked=True, key_share=True)
     ).first()

@@ -113,13 +113,11 @@ def create_lead(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    sheet_state = "not_requested"
-    if payload.sheet_export_consent:
-        try:
-            destination = SheetDestination.configured()
-        except ValueError:
-            destination = None
-        sheet_state = "queued" if destination else "awaiting_configuration"
+    try:
+        destination = SheetDestination.configured()
+    except ValueError:
+        destination = None
+    sheet_state = "queued" if destination else "awaiting_configuration"
 
     # Validate the receipt before committing the referral and its reward together.
     receipt = CreatedReferralSchema(**result, sheet_export_state=sheet_state)

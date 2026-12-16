@@ -10,7 +10,7 @@ export type Referral = {
   referral_date?: string | null;
   visit_date?: string | null;
   referral_points_awarded?: number;
-  sheet_export_state?: 'not_requested' | 'queued' | 'awaiting_configuration';
+  sheet_export_state?: 'queued' | 'awaiting_configuration';
   created_at: string;
   converted_at: string | null;
 };
@@ -31,7 +31,7 @@ export type CreateLeadPayload = {
   visit_date: string;
   preferred_branch_id?: string;
   follow_up_consent: true;
-  sheet_export_consent: boolean;
+  sheet_export_consent: true;
 };
 
 export type ReferralBranch = { branch_id: string; name: string; code: string; city: string };

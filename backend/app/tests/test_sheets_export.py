@@ -4,7 +4,9 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from requests import Response
+from sqlalchemy import select
 
+from app.config import DEV_OTP_CODE
 from app.models.agent import Agent
 from app.models.referral import Referral
 from app.models.referral_sheet_export import ReferralSheetExport
@@ -31,24 +33,21 @@ def referral_tab(headers=REFERRAL_HEADERS):
     }
 
 
-def test_only_consented_referrals_sync_and_retry_does_not_duplicate(db_session):
+def test_retry_after_a_lost_response_does_not_duplicate_the_row(db_session):
     user = User(full_name="Test Agent", phone_e164="+919800000817", role="agent")
     db_session.add(user)
     db_session.flush()
     agent = Agent(user_id=user.id, agent_code="AGT-SHEETS-TEST")
     db_session.add(agent)
     db_session.flush()
-    opted_in = Referral(
+    lead = Referral(
         patient_name="=Literal Name", patient_phone_e164="+919800000818",
         referral_date=date(2026, 11, 22), referring_agent_id=agent.id,
         created_at=datetime(2026, 11, 23, 19, 0),
         visit_date=date(2026, 12, 15),
         service_interest="=Literal service", sheet_export_consented_at=datetime.now(timezone.utc),
     )
-    opted_out = Referral(
-        patient_name="Not exported", patient_phone_e164="+919800000819", referring_agent_id=agent.id,
-    )
-    db_session.add_all([opted_in, opted_out])
+    db_session.add(lead)
     db_session.commit()
 
     rows = []
@@ -72,11 +71,10 @@ def test_only_consented_referrals_sync_and_retry_does_not_duplicate(db_session):
 
     writer = SheetsWriter(SheetDestination("sample-private-sheet", 42), send)
     assert export_next(db_session, writer) is True
-    delivery = db_session.get(ReferralSheetExport, opted_in.id)
+    delivery = db_session.get(ReferralSheetExport, lead.id)
     assert delivery is not None and delivery.exported_at is None
     assert delivery.attempts == 1 and delivery.retry_at is not None
     assert not export_next(db_session, writer)
-    assert db_session.get(ReferralSheetExport, opted_out.id) is None
 
     delivery.retry_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     db_session.commit()
@@ -91,6 +89,48 @@ def test_only_consented_referrals_sync_and_retry_does_not_duplicate(db_session):
     ]
     assert rows[0][5]["userEnteredFormat"]["numberFormat"]["type"] == "DATE"
     assert rows[0][6]["userEnteredFormat"]["numberFormat"]["type"] == "DATE"
+
+
+def test_every_lead_syncs_oldest_first(client, db_session):
+    def register(phone, name, role, code=None):
+        assert client.post("/api/v1/auth/otp/request", json={"phone_e164": phone}).status_code == 200
+        proof = client.post("/api/v1/auth/otp/verify", json={"phone_e164": phone, "otp_code": DEV_OTP_CODE}).json()
+        created = client.post("/api/v1/auth/register", json={
+            "phone_e164": phone, "full_name": name, "role": role, "referral_code": code,
+            "registration_token": proof["registration_token"],
+        })
+        assert created.status_code == 200, created.text
+        return created.json()
+
+    partner = register("+919800000820", "Test Partner", "agent")
+    # A patient who signs up with the partner's code becomes a lead without the partner's form.
+    register("+919800000821", "Joined with the code", "patient", partner["user"]["agent_code"])
+    added = client.post("/api/v1/referrals/lead", headers={"Authorization": f"Bearer {partner['access_token']}"}, json={
+        "patient_name": "Added in the app", "patient_phone_e164": "+919800000822", "service_interest": "Hair care",
+    })
+    assert added.status_code == 200
+    # A row written straight to the table, as a database tool does, carries no consent times.
+    joined, in_app = db_session.scalars(select(Referral).order_by(Referral.patient_phone_e164)).all()
+    typed = Referral(patient_name="Typed into the table", patient_phone_e164="+919800000823", referring_agent_id=joined.referring_agent_id)
+    db_session.add(typed)
+    for lead, hour in ((typed, 9), (joined, 10), (in_app, 11)):
+        lead.created_at = datetime(2026, 12, 1, hour)
+    db_session.commit()
+
+    rows = []
+
+    def send(method, _url, **kwargs):
+        if method == "GET":
+            return response(200, {"sheets": [referral_tab()]})
+        rows.append(kwargs["json"]["requests"][0]["appendCells"]["rows"][0]["values"])
+        return response(200, {})
+
+    writer = SheetsWriter(SheetDestination("sample-private-sheet", 42), send)
+    while export_next(db_session, writer):
+        pass
+    assert [row[2]["userEnteredValue"]["stringValue"] for row in rows] == ["Typed into the table", "Joined with the code", "Added in the app"]
+    assert {row[1]["userEnteredValue"]["stringValue"] for row in rows} == {"Test Partner"}
+    assert rows[1][4]["userEnteredValue"] == {"stringValue": ""} and rows[1][5] == {}
 
 
 def test_unpinned_export_creates_a_separate_native_table_and_caches_its_id():
@@ -108,6 +148,7 @@ def test_unpinned_export_creates_a_separate_native_table_and_caches_its_id():
         requests = kwargs["json"]["requests"]
         if "addSheet" in requests[0]:
             assert requests[0]["addSheet"]["properties"]["title"] == "Kezza Referrals"
+            assert requests[0]["addSheet"]["properties"]["index"] == 0
             table = requests[1]["addTable"]["table"]
             assert table["name"] == "Kezza Referrals"
             assert table["range"] == {"sheetId": 0, "startRowIndex": 0, "endRowIndex": 2, "startColumnIndex": 0, "endColumnIndex": 7}

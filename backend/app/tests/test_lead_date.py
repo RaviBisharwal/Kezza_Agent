@@ -71,7 +71,7 @@ def test_referral_date_and_export_consent_persist_through_patient_signup(client,
     assert admin_referral["patient_name"] == payload["patient_name"]
 
 
-def test_legacy_leads_use_today_ist_and_require_explicit_export_consent(client, db_session):
+def test_legacy_leads_use_today_ist_and_record_no_consent_they_did_not_send(client, db_session):
     agent, _ = lead_accounts(db_session)
     before = today_ist()
     response = client.post("/api/v1/referrals/lead", headers=agent, json=lead_payload())
@@ -79,6 +79,8 @@ def test_legacy_leads_use_today_ist_and_require_explicit_export_consent(client, 
     saved_date = date.fromisoformat(response.json()["referral_date"])
     assert before <= saved_date <= today_ist()
     assert db_session.scalar(select(Referral)).sheet_export_consented_at is None
+    # The clinic's sheet takes every lead, so the receipt never says that this one stays out.
+    assert response.json()["sheet_export_state"] == "awaiting_configuration"
 
 
 def test_referral_rejects_invalid_date_and_non_boolean_consent(client, db_session):

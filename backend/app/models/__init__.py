@@ -17,7 +17,6 @@ from app.models.otp import OtpRequest
 from app.models.treatment_payment_correction import TreatmentPaymentCorrection
 from app.models.domain_audit_event import DomainAuditEvent
 from app.models.appointment import Appointment, ClinicStaff, ConsultationSlot, Doctor
-from app.models.invoice import Invoice, InvoiceCollection
 
 __all__ = [
     "User",
@@ -48,6 +47,4 @@ __all__ = [
     "ConsultationSlot",
     "Appointment",
     "ClinicStaff",
-    "Invoice",
-    "InvoiceCollection",
 ]

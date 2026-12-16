@@ -13,6 +13,7 @@ from app.services.access_control import get_session_agent
 from app.services.admin_service import list_admin_agents
 from app.services.agent_points import PointResetConflict, point_cycle_snapshot, reset_point_cycle
 from app.services.agent_reward_service import (
+    MAX_MANUAL_POINTS,
     claim_agent_reward,
     get_agent_rewards,
     grant_agent_points,
@@ -35,7 +36,7 @@ class RequestId(BaseModel):
 
 
 class GrantPoints(RequestId):
-    points: int = Field(strict=True, gt=0, le=2_147_483_647)
+    points: int = Field(strict=True, gt=0, le=MAX_MANUAL_POINTS)
     reason: SingleLineText = Field(min_length=3, max_length=255)
 
 

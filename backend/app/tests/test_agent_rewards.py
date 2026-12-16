@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
+import pytest
 from sqlalchemy import select
 
 from app.models.agent import Agent
@@ -8,7 +9,7 @@ from app.models.domain_audit_event import DomainAuditEvent
 from app.models.payment import Payment
 from app.models.referral import Referral
 from app.models.user import User
-from app.services.agent_reward_service import add_treatment_review
+from app.services.agent_reward_service import add_treatment_review, grant_agent_points
 from app.tests.test_lead_date import access_headers, lead_accounts, lead_payload
 
 
@@ -106,3 +107,23 @@ def test_manual_agent_grant_requires_super_admin_and_is_idempotent(client, db_se
     wallet = ok(client.get(WALLET, headers=agent))
     assert wallet["manual_points"] == 130
     assert wallet["claimable_blocks"] == 0
+
+
+def test_manual_agent_grant_is_limited_and_needs_a_written_reason(client, db_session):
+    agent, _ = lead_accounts(db_session)
+    agent_id = db_session.scalar(select(Agent.id))
+    endpoint = f"{ADMIN}/agents/{agent_id}/points"
+    super_admin = User(full_name="Test Super Admin", phone_e164="+919800000123", role="admin", is_super_admin=True)
+    db_session.add(super_admin)
+    db_session.commit()
+    headers = access_headers(super_admin, db_session)
+    payload = {"points": 1_000_000, "reason": "  Annual award  ", "request_id": str(uuid.uuid4())}
+
+    for change in ({"points": 1_000_001}, {"points": 0}, {"reason": "     "}):
+        assert client.post(endpoint, headers=headers, json={**payload, **change}).status_code == 422, change
+    with pytest.raises(ValueError, match="1,000,000"):
+        grant_agent_points(agent_id, super_admin.id, 1_000_001, "Annual award", uuid.uuid4(), db_session)
+    assert ok(client.get(WALLET, headers=agent))["manual_points"] == 0
+
+    assert ok(client.post(endpoint, headers=headers, json=payload))["reason"] == "Annual award"
+    assert ok(client.get(WALLET, headers=agent))["manual_points"] == 1_000_000

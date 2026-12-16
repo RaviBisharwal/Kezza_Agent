@@ -23,6 +23,8 @@ from app.services.domain_audit import record_domain_event
 # One treatment coin per approved INR; hundredths of a coin match payment paise.
 CLAIM_COIN_HUNDREDTHS = 100_000 * 100
 CLAIM_SHARE_PAISE = 5_000 * 100
+# The most points or coins one manual grant can add, to an agent or a patient.
+MAX_MANUAL_POINTS = 1_000_000
 IST = ZoneInfo("Asia/Kolkata")
 
 
@@ -237,8 +239,8 @@ def grant_agent_points(agent_id, admin_user_id, points, reason, request_id, db):
     check_admin(admin_user_id, db, super_admin=True)
     _agent_lock(agent_id, db)
     reason = (reason or "").strip()
-    if type(points) is not int or not 0 < points <= 2_147_483_647 or not 3 <= len(reason) <= 255:
-        raise ValueError("Enter a positive whole point amount and a reason of 3 to 255 characters")
+    if type(points) is not int or not 0 < points <= MAX_MANUAL_POINTS or not 3 <= len(reason) <= 255:
+        raise ValueError(f"Enter 1 to {MAX_MANUAL_POINTS:,} whole points and a reason of 3 to 255 characters")
     credit = db.scalar(select(AgentRewardCredit).where(
         AgentRewardCredit.agent_id == agent_id, AgentRewardCredit.request_id == request_id,
     ))

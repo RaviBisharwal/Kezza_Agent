@@ -16,11 +16,9 @@ from app.models.referral import Referral
 from app.models.user import WALLET_ROLES, User
 from app.schemas.admin import COMMISSION_BATCH_LIMIT
 from app.services.agent_points import lock_agent_point_account, record_completed_cycles
-from app.services.agent_reward_service import check_admin
+from app.services.agent_reward_service import MAX_MANUAL_POINTS, check_admin
 from app.services.domain_audit import record_domain_event
 from app.services.payment_service import INR_POLICY_VERSION, POINTS_PER_RUPEE_OF_TREATMENT_CREDIT, get_referral_treatments
-
-MAX_MANUAL_POINTS = 1_000_000
 
 
 class PointsGrantConflict(ValueError):

@@ -1,6 +1,45 @@
 # Kezza Agent
 
-Kezza Agent is a mobile app for field agents, with its FastAPI service included in `backend/`. The Expo client and API run as separate processes and use the API contract documented in [the integration notes](docs/backend-integration.md).
+Kezza Healthcare's referral and patient platform: one Expo app for phones and the web, and the FastAPI service behind it. The client and the API run as separate processes and share the contract in [the integration notes](docs/backend-integration.md).
+
+## What the app contains
+
+The account that signs in decides which workspace opens.
+
+| Workspace | For | What it does | Screens |
+| --- | --- | --- | --- |
+| Partner app | Referral agents | Add patients, follow their referrals, share links, see coins and commissions | `src/app/(tabs)` |
+| Patient app | Patients | Kezza Coins wallet, payments, appointments, inviting others | `src/app/(patient)` |
+| Admin panel | Administrators | Referrals, treatment payments, commissions, patient wallets, agent points, branches | `src/app/admin.tsx` |
+| Clinic scheduling | Clinic staff | Doctors, consultation slots and appointments | `src/app/clinical.tsx` |
+
+## Repository layout
+
+```text
+src/             Expo app (TypeScript)
+  app/           Screens; the folders are the navigation (Expo Router)
+  features/      One folder per area: types, API queries and larger components
+  components/    Shared interface components
+  lib/           API client, formatting, phone numbers and other shared helpers
+  store/         Session and theme state
+  constants/     Theme and the treatment list
+backend/         FastAPI service (Python)
+  app/           Endpoints, schemas, services, models and tests
+  migrations/    Alembic database migrations
+  scripts/       Database role setup
+docs/            Contracts, workflows and release checks
+scripts/         Starts the API and Expo together
+prisma/          Partial reference copy of the database schema; backend/app/models is the source of truth
+```
+
+## Documentation
+
+- [Backend setup](backend/README.md): database, SMS codes, Google Sheets export, administrators and backups
+- [Backend integration](docs/backend-integration.md): API contract, commissions, agent points and coin redemptions
+- [Patient workspace](docs/patient-workspace.md)
+- [Clinical scheduling](docs/clinical-scheduling.md)
+- [Security release checks](docs/security-release.md): complete these before opening public access
+- [Platform audit](docs/platform-audit.md): an earlier snapshot of features and gaps
 
 ## Agent workflow
 
@@ -33,15 +72,23 @@ The combined launcher checks database connectivity before starting Expo. If defa
 
 Scan the QR code with Expo Go, or press `i` if Xcode's iOS Simulator is installed. The development login screen displays the local OTP when the API returns a `dev_code`. Production OTP delivery must be configured on the backend.
 
+## Checks
+
+Run these before pushing:
+
+```bash
+npm run typecheck
+npm run lint
+cd backend
+.venv/bin/python -m pytest          # needs requirements-dev.txt; uses a disposable SQLite database
+.venv/bin/python -m alembic check   # confirms the models match the configured database
+```
+
 ## API and privacy notes
 
 - `EXPO_PUBLIC_API_URL` is bundled into the client and is not a place for secrets.
 - The agent confirms the patient agreed to referral follow-up. Google Sheets export has a separate, optional consent checkbox. The backend records that opt-in with a timestamp.
-- An existing account with a non-agent role is refused by the agent app.
+- The signed-in role opens its own workspace. A partner who also holds a patient wallet can switch between the two apps.
 - API permissions remain enforced by JWT checks on the server; client-side route guards only control navigation.
 
 Before making the app public, complete the [security release verification](docs/security-release.md).
-
-## Project layout
-
-`src/app` contains Expo Router screens; `src/features` contains API types and queries; `src/lib` contains the API client and shared utilities; `src/store` contains the app session; `src/components` contains shared mobile UI. `backend/app` contains the FastAPI routes, services, schemas, and models; `backend/migrations` contains the database migrations.

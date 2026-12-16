@@ -107,7 +107,7 @@ def assign_admin_referral_branch(
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referral not found.")
     return result
@@ -187,7 +187,7 @@ def search_patients_endpoint(
         return search_patients(query, db)
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 
@@ -230,7 +230,7 @@ def grant_patient_points_endpoint(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND
             if "not found" in str(exc).lower()
-            else status.HTTP_422_UNPROCESSABLE_ENTITY,
+            else status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 
@@ -266,7 +266,7 @@ def redeem_patient_points_endpoint(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail="This redemption overlaps another request. Refresh and try again.") from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
 
 @router.post("/patients/{patient_id}/redemptions/{redemption_id}/reverse")
@@ -290,7 +290,7 @@ def reverse_patient_redemption_endpoint(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail="This redemption changed while you were reviewing it. Refresh and try again.") from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
 
 @router.post("/referrals/{referral_id}/treatment", response_model=AdminReferralTreatmentResponseSchema)
@@ -312,7 +312,7 @@ def record_referral_treatment_endpoint(
     except ReferralTreatmentConflict as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
 
 @router.patch("/referrals/{referral_id}/treatment/{payment_id}", response_model=AdminReferralTreatmentResponseSchema)

@@ -41,7 +41,8 @@ function isReferralCodeInfo(value: unknown): value is ReferralCodeInfo {
   return typeof summary.agent_code === 'string'
     && typeof summary.referral_link === 'string'
     && Number.isFinite(summary.total_referrals)
-    && Number.isFinite(summary.converted_count);
+    && Number.isFinite(summary.converted_count)
+    && (summary.sponsor_code == null || typeof summary.sponsor_code === 'string');
 }
 
 /**

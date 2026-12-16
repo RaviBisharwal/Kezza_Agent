@@ -67,6 +67,8 @@ def get_agent_referral_summary(agent_id: uuid.UUID, db: Session) -> dict:
         )
     ) or 0
 
+    sponsor = db.get(Agent, agent.sponsor_agent_id) if agent.sponsor_agent_id else None
+
     # This link opens the Kezza patient app with the existing referral code.
     referral_link = f"kezzamobile://login?ref={agent.agent_code}"
 
@@ -75,6 +77,7 @@ def get_agent_referral_summary(agent_id: uuid.UUID, db: Session) -> dict:
         "referral_link": referral_link,
         "total_referrals": total_count,
         "converted_count": converted_count,
+        "sponsor_code": sponsor.agent_code if sponsor else None,
     }
 
 

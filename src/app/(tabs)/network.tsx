@@ -30,6 +30,7 @@ export default function NetworkScreen() {
   const sharing = useReferralSharing();
   const { refreshing, refresh } = useManualRefresh([network, earnings, sharing.query]);
   const members = network.data ?? [];
+  const sponsorCode = sharing.query.data?.sponsor_code;
 
   return (
     <Screen wide refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />}>
@@ -87,6 +88,18 @@ export default function NetworkScreen() {
                 <Text style={styles.muted}>When someone signs up as a referral partner with your partner code, they appear here with the patients they add.</Text>
               </View>
             ) : members.map((member) => <MemberRow key={member.agent_code} member={member} />)}
+          </Card>
+        ) : null}
+
+        {sponsorCode !== undefined ? (
+          <Card>
+            <View style={styles.inviteHead}>
+              <View aria-hidden style={styles.inviteIcon}><Icon name="user-check" size={22} color={colors.tealDark} /></View>
+              <View style={styles.grow}>
+                <Text accessibilityRole="header" style={styles.title}>How you joined</Text>
+                <Text selectable style={styles.muted}>{sponsorCode ? `Referral partner ${sponsorCode}` : 'You registered directly with Kezza.'}</Text>
+              </View>
+            </View>
           </Card>
         ) : null}
       </View>

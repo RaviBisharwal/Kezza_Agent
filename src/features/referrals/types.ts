@@ -20,6 +20,8 @@ export type ReferralCodeInfo = {
   referral_link: string;
   total_referrals: number;
   converted_count: number;
+  /** The code this partner signed up with: null when they joined without one, missing from an older API. */
+  sponsor_code?: string | null;
 };
 
 export type CreateLeadPayload = {

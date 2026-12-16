@@ -54,6 +54,8 @@ class AgentReferralCodeSchema(BaseModel):
     referral_link: str
     total_referrals: int
     converted_count: int
+    # The code this partner signed up with. Their sponsor's name and phone are never included.
+    sponsor_code: str | None
 
 
 class PartnerNetworkMemberSchema(BaseModel):

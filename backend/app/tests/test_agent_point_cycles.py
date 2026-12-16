@@ -94,6 +94,25 @@ def test_manual_reset_requires_admin_and_preserves_rewards(client, db_session):
     assert wallet["total_earned_points"] == 420
 
 
+def test_reset_needs_a_written_reason(client, db_session):
+    _, agent, admin, _ = financial_profiles(db_session)
+    admin.is_super_admin = True
+    administrator = access_headers(admin, db_session)
+    db_session.commit()
+    grant_agent_points(agent.id, admin.id, 250, "Test credit", uuid4(), db_session)
+    base = f"/api/v1/admin/rewards/agents/{agent.id}/point-cycle/reset"
+    payload = {"request_id": str(uuid4()), "reason": "  Cycle reward handed over  ",
+               "expected_current_hundredths": 25_000, "expected_version": 0}
+
+    for blank in ("", "     ", " ab "):
+        assert client.post(base, headers=administrator, json={**payload, "reason": blank}).status_code == 422
+    assert db_session.scalar(select(AgentPointReset)) is None
+
+    reset = client.post(base, headers=administrator, json=payload)
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["reason"] == "Cycle reward handed over"
+
+
 def test_treatment_approval_completes_cycle_and_refund_reduces_progress(db_session):
     patient, agent, admin, branch = financial_profiles(db_session)
     admin.is_super_admin = True

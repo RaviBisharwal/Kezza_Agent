@@ -50,6 +50,8 @@ WEB_ALLOWED_ORIGINS = _csv_setting(
     "http://localhost:8081,http://127.0.0.1:8081" if not IS_PRODUCTION else "",
 )
 API_ALLOWED_HOSTS = _csv_setting("API_ALLOWED_HOSTS")
+# The app's web address. Partner QR codes and links open it, so phones must be able to reach it.
+APP_PUBLIC_URL = os.getenv("APP_PUBLIC_URL", "").strip()
 WEB_SESSION_HEADER = "X-Kezza-Web"
 WEB_SESSION_COOKIE = "__Host-kezza-session" if IS_PRODUCTION else "kezza-dev-session"
 
@@ -66,6 +68,8 @@ def validate_http_settings() -> None:
         ):
             raise RuntimeError("WEB_ALLOWED_ORIGINS must contain exact origins without paths (HTTPS in production)")
         _ = parsed.port  # Reject an invalid port during startup.
+    if APP_PUBLIC_URL and APP_PUBLIC_URL not in WEB_ALLOWED_ORIGINS:
+        raise RuntimeError("APP_PUBLIC_URL must be one of WEB_ALLOWED_ORIGINS, or sign-in fails on the page it opens")
     if not IS_PRODUCTION:
         return
     if not API_ALLOWED_HOSTS or any(not re.fullmatch(r"[a-zA-Z0-9.-]+", host) for host in API_ALLOWED_HOSTS):

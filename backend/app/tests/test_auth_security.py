@@ -735,7 +735,7 @@ class AuthenticationSecurityTests(unittest.TestCase):
         )
 
         self.assertEqual(registered.status_code, 400)
-        self.assertIn("locked to a different agent", registered.json()["detail"])
+        self.assertIn("Remove the referral code", registered.json()["detail"])
         self.assertIsNone(self.db.scalar(select(User).where(User.phone_e164 == patient_phone)))
 
     def test_complete_referral_to_reward_journey_still_works(self):

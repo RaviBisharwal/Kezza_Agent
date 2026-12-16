@@ -18,7 +18,7 @@ export default function PartnerQrScreen() {
 
   return (
     <Screen header={<BackBar label="Home" onPress={() => goBack('/(tabs)')} />}>
-      <PageHeading title="My QR Code" subtitle="Patients with the Kezza app can scan this code to sign up with your referral." centered />
+      <PageHeading title="My QR Code" subtitle="New patients and partners can scan this with their phone camera to sign up with your referral." centered />
       <Card style={styles.card}>
         {query.isLoading ? (
           <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading your QR code…">

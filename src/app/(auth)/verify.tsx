@@ -11,6 +11,7 @@ import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { useAuthSubmission, useDevelopmentOtp, useRequestOtp, useVerifyOtp } from '@/features/auth/hooks';
 import { clearPhoneVerification, holdRegistrationToken, pendingResendTime, pendingVerificationPhone } from '@/features/auth/registration-proof';
 import { clearPatientInvitation } from '@/features/patient/invitation';
+import { clearPartnerCode } from '@/features/referrals/partner-code';
 import { getErrorMessage } from '@/lib/errors';
 import { isIndianE164 } from '@/lib/phone';
 import { currentSessionHome, useAuthStore } from '@/store/auth-store';
@@ -79,6 +80,7 @@ export default function VerifyScreen() {
           return;
         }
         await useAuthStore.getState().signIn(result.access_token ?? null, user);
+        clearPartnerCode();
         clearPatientInvitation();
         clearPhoneVerification();
         router.replace(currentSessionHome());

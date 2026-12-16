@@ -50,7 +50,7 @@ def test_complete_kezza_journey(client: TestClient, db_session: Session):
     assert ref_code_res.status_code == 200
     ref_info = ref_code_res.json()
     assert ref_info["agent_code"] == agent_code
-    assert f"ref={agent_code}" in ref_info["referral_link"]
+    assert ref_info["referral_link"].endswith(f"join?code={agent_code}")
     assert ref_info["total_referrals"] == 0
 
     # =========================================================================

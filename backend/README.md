@@ -44,6 +44,8 @@ From the `backend` directory, install the test dependencies and run pytest. The 
 
 Set `EXPO_PUBLIC_API_URL` in the project root `.env` to the API base URL, including `/api/v1`. Use `http://localhost:8000/api/v1` for a simulator on the same machine, or the machine's current LAN IP for a physical phone. Start Expo in a second terminal with `npm run start`.
 
+Partner QR codes and referral links open the address in `APP_PUBLIC_URL`. `npm run start:all` sets it from the `EXPO_PUBLIC_API_URL` host and the Expo port. When you start the API on its own, set it in `backend/.env`, for example `http://192.168.1.20:8081`, and list the same address in `WEB_ALLOWED_ORIGINS`.
+
 The app and API share the same contract described in [the integration notes](../docs/backend-integration.md). Local OTP requests return a development code. Real SMS delivery is configured on the server; see [SMS verification codes](#sms-verification-codes).
 
 ## SMS verification codes

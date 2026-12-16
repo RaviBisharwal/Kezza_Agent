@@ -432,7 +432,7 @@ def register_user(
                 referring_agent
                 and existing_ref.referring_agent_id != referring_agent.id
             ):
-                raise ValueError("Referral attribution is already locked to a different agent")
+                raise ValueError("Another partner already referred this mobile number. Remove the referral code to continue.")
             existing_ref.patient_user_id = user.id
         elif referring_agent:
             db.add(

@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.config import APP_PUBLIC_URL
 from app.models.agent import Agent
 from app.models.branch import Branch
 from app.models.referral import Referral, today_ist
@@ -69,8 +70,10 @@ def get_agent_referral_summary(agent_id: uuid.UUID, db: Session) -> dict:
 
     sponsor = db.get(Agent, agent.sponsor_agent_id) if agent.sponsor_agent_id else None
 
-    # This link opens the Kezza patient app with the existing referral code.
-    referral_link = f"kezzamobile://login?ref={agent.agent_code}"
+    # Opens this app's join screen with the partner's code: in the phone's browser, or in the
+    # installed app (`scheme` in app.json) when no web address is configured.
+    app_address = f"{APP_PUBLIC_URL}/" if APP_PUBLIC_URL else "kezza-agent://"
+    referral_link = f"{app_address}join?code={agent.agent_code}"
 
     return {
         "agent_code": agent.agent_code,

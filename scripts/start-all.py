@@ -105,6 +105,8 @@ def start() -> int:
     configured_origins = os.environ.get("WEB_ALLOWED_ORIGINS") or backend_settings.get("WEB_ALLOWED_ORIGINS") or ""
     local_origins = [f"http://{web_host}:{expo_port}" for web_host in (host, "localhost", "127.0.0.1", "[::1]")]
     web_origins = ",".join(dict.fromkeys([*configured_origins.split(","), *local_origins])).strip(",")
+    # Partner QR codes and links open the app at the address phones on this network use.
+    app_url = os.environ.get("APP_PUBLIC_URL") or backend_settings.get("APP_PUBLIC_URL") or local_origins[0]
     health_host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(bind_host, bind_host)
     health_host = f"[{health_host}]" if ":" in health_host else health_host
     expo = ROOT / "node_modules" / ".bin" / "expo"
@@ -120,6 +122,7 @@ def start() -> int:
             "BACKEND_HOST": bind_host,
             "KEZZA_BACKEND_ENV": str(backend_env),
             "WEB_ALLOWED_ORIGINS": web_origins,
+            "APP_PUBLIC_URL": app_url,
         },
     )
     frontend = None

@@ -59,7 +59,7 @@ export function useReferralSharing() {
     copyText,
     shareLink: () => share(`Join Kezza with my referral link: ${link}`, link, 'link'),
     sharePartnerCode: () => share(
-      `Join me as a Kezza Healthcare referral partner. When you sign up, choose "Referral partner" and enter my partner code ${partnerCode}.`,
+      `Join me as a Kezza Healthcare referral partner: ${link}\nWhen you sign up, choose "Referral partner". My partner code is ${partnerCode}.`,
       partnerCode,
       'code',
     ),

@@ -11,6 +11,7 @@ import { useAuthSubmission, useRegisterAccount } from '@/features/auth/hooks';
 import { allowedRegistrationRoles, clearPhoneVerification, pendingVerificationPhone, readRegistrationToken } from '@/features/auth/registration-proof';
 import type { RegistrationRole } from '@/features/auth/types';
 import { clearPatientInvitation, readPatientInvitation } from '@/features/patient/invitation';
+import { clearPartnerCode, readPartnerCode } from '@/features/referrals/partner-code';
 import { getErrorMessage } from '@/lib/errors';
 import { isIndianE164 } from '@/lib/phone';
 import { currentSessionHome, useAuthStore } from '@/store/auth-store';
@@ -30,7 +31,7 @@ export default function RegisterScreen() {
   const registrationToken = readRegistrationToken(phone);
   const [name, setName] = useState('');
   const [role, setRole] = useState<RegistrationRole>(() => roles.includes('patient') ? 'patient' : 'agent');
-  const [referralCode, setReferralCode] = useState('');
+  const [referralCode, setReferralCode] = useState(() => readPartnerCode() ?? '');
   const [invitation, setInvitation] = useState(readPatientInvitation);
   const [error, setError] = useState('');
   const registration = useRegisterAccount();
@@ -52,6 +53,7 @@ export default function RegisterScreen() {
         const user = result.user;
         if (user?.role !== role) { setError('Kezza could not create an account for this number. Contact support.'); return; }
         await useAuthStore.getState().signIn(result.access_token, user);
+        clearPartnerCode();
         clearPatientInvitation();
         clearPhoneVerification();
         router.replace(currentSessionHome());

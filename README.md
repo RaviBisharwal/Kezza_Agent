@@ -47,18 +47,18 @@ prisma/          Partial reference copy of the database schema; backend/app/mode
 2. If the number is new, complete agent registration after OTP verification.
 3. Add a patient with their name, mobile number, treatment required, planned visit date, and consent. Select a branch when known.
 4. Track the lead through registered, contacted, consultation booked, converted, or closed statuses.
-5. Copy or share the agent referral link.
+5. Show the partner QR code or share the referral link. Both open this app's sign-up with the partner code filled in.
 6. Review the 100 referral coins earned per patient in the agent wallet.
 
 ## Backend and data ownership
 
 The API stores referrals and wallet credits in PostgreSQL. Admins can assign a branch and record the amount collected for a treatment from the Referrals screen. The referring agent earns treatment points and commission after approval. Branch reports refresh automatically while open. See [backend integration notes](docs/backend-integration.md) for the API contract.
 
-The API currently returns patient referral links using the existing `kezzamobile://` patient-app scheme. The separate agent app has its own `kezza-agent://` scheme; referrals intentionally open the patient app so a patient can complete their own signup.
+Patients and partners use this one app. A partner's QR code and referral link open its `/join` screen, and the sign-up form then starts with the partner's code. The API builds the link from `APP_PUBLIC_URL`, the app's web address, so any phone can open it in a browser. Without that setting the link uses the `kezza-agent://` scheme and opens only where the app is installed.
 
 ## Run on macOS
 
-Install Node.js 20 or newer, Python 3.10 or newer, and PostgreSQL. Configure the API and app environment files as described in [backend setup](backend/README.md). For Expo Go on a physical phone, set `EXPO_PUBLIC_API_URL` to the computer's Wi-Fi/LAN IP address, not `localhost`; allow port 8000 through the firewall if prompted.
+Install Node.js 20 or newer, Python 3.10 or newer, and PostgreSQL. Configure the API and app environment files as described in [backend setup](backend/README.md). For Expo Go on a physical phone, set `EXPO_PUBLIC_API_URL` to the computer's Wi-Fi/LAN IP address, not `localhost`; allow port 8000 through the firewall if prompted. `npm run start:all` uses the same address for partner QR codes and links, so phones on that network can open them while it is running.
 
 Configure the backend database as described in [backend setup](backend/README.md), then start both services together:
 

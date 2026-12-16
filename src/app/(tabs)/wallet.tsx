@@ -8,6 +8,7 @@ import { RewardActivity, RewardsSummary } from '@/features/wallet/RewardsPanel';
 import { useAgentEarnings, useAgentRewards } from '@/features/wallet/hooks';
 import { formatDate, formatMoney } from '@/lib/format';
 import { getErrorMessage } from '@/lib/errors';
+import { useManualRefresh } from '@/lib/refresh';
 
 const LEDGER_PAGE_SIZE = 30;
 const pointNumber = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
@@ -18,27 +19,18 @@ export default function WalletScreen() {
   const earnings = useAgentEarnings();
   const rewards = useAgentRewards();
   const [ledgerLimit, setLedgerLimit] = useState(LEDGER_PAGE_SIZE);
-  const [refreshing, setRefreshing] = useState(false);
+  const { refreshing, refresh } = useManualRefresh([rewards, earnings]);
   const currencies = Object.entries(earnings.data?.earnings_by_currency ?? {});
   const reversedIds = new Set(earnings.data?.ledger.flatMap((entry) => (
     entry.status === 'reversed' && entry.reversal_of_id ? [entry.reversal_of_id] : []
   )));
-
-  async function refreshWallet() {
-    setRefreshing(true);
-    try {
-      await Promise.all([rewards.refetch({ cancelRefetch: false }), earnings.refetch({ cancelRefetch: false })]);
-    } finally {
-      setRefreshing(false);
-    }
-  }
 
   return (
     <Screen wide
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => void refreshWallet()}
+          onRefresh={refresh}
           tintColor={colors.teal}
         />
       }
@@ -46,7 +38,7 @@ export default function WalletScreen() {
       <View style={styles.workspace}>
         <View style={styles.pageHeader}>
           <PageHeading title="My Wallet" subtitle="Referral coins, commissions and claims." />
-          <Button variant="secondary" loading={refreshing} onPress={() => void refreshWallet()}>Refresh</Button>
+          <Button variant="secondary" loading={refreshing} onPress={refresh}>Refresh</Button>
         </View>
         <RewardsSummary wallet={rewards} />
 

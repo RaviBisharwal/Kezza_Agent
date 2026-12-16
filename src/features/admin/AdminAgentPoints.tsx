@@ -66,9 +66,10 @@ export function AdminAgentPoints({ onScrollTop }: { onScrollTop?: () => void }) 
       ) : null}
       {page > 0 || hasNext ? (
         <View style={styles.pager}>
-          <AdminAction label="Previous" onPress={() => setPage(page - 1)} disabled={page === 0 || agents.isFetching} compact />
+          {/* Off only while another page loads. The list also refetches every few seconds, which must not block paging. */}
+          <AdminAction label="Previous" onPress={() => setPage(page - 1)} disabled={page === 0 || agents.isPlaceholderData} compact />
           <Text style={[styles.meta, { color: colors.inkMuted }]}>Page {page + 1}</Text>
-          <AdminAction label="Next" onPress={() => setPage(page + 1)} disabled={!hasNext || agents.isFetching} compact />
+          <AdminAction label="Next" onPress={() => setPage(page + 1)} disabled={!hasNext || agents.isPlaceholderData} compact />
         </View>
       ) : null}
     </AdminPanel>
@@ -230,7 +231,7 @@ function AgentCycle({ agent }: { agent: AgentPointCycleRow }) {
                       compact
                     />
                     <View style={styles.actions}>
-                      <AdminAction label="Review reset" onPress={review} disabled={reason.trim().length < 3 || cycle.isFetching} primary />
+                      <AdminAction label="Review reset" onPress={review} disabled={reason.trim().length < 3} primary />
                     </View>
                   </>
                 )}

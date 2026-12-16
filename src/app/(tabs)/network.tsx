@@ -11,6 +11,7 @@ import type { PartnerNetworkMember } from '@/features/referrals/types';
 import { useAgentEarnings } from '@/features/wallet/hooks';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
+import { useManualRefresh } from '@/lib/refresh';
 
 const count = new Intl.NumberFormat('en-IN');
 
@@ -27,16 +28,11 @@ export default function NetworkScreen() {
   const network = usePartnerNetwork();
   const earnings = useAgentEarnings();
   const sharing = useReferralSharing();
+  const { refreshing, refresh } = useManualRefresh([network, earnings, sharing.query]);
   const members = network.data ?? [];
 
-  function refresh() {
-    void network.refetch();
-    void earnings.refetch();
-    void sharing.query.refetch();
-  }
-
   return (
-    <Screen wide refreshControl={<RefreshControl refreshing={network.isRefetching || earnings.isRefetching} onRefresh={refresh} tintColor={colors.tealDark} />}>
+    <Screen wide refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.tealDark} />}>
       <View style={styles.workspace}>
         <PageHeading title="Network" subtitle="Partners who joined Kezza with your partner code." />
         <View style={styles.statRow}>

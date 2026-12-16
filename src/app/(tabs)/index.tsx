@@ -19,6 +19,7 @@ import { RewardsSummary } from '@/features/wallet/RewardsPanel';
 import { useAgentEarnings, useAgentRewards } from '@/features/wallet/hooks';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate, formatMoney } from '@/lib/format';
+import { useManualRefresh } from '@/lib/refresh';
 import { useAuthStore } from '@/store/auth-store';
 
 const count = new Intl.NumberFormat('en-IN');
@@ -37,21 +38,13 @@ export default function OverviewScreen() {
   const network = usePartnerNetwork();
   const sharing = useReferralSharing();
   const code = sharing.query;
-  const refreshing = referrals.isRefetching || code.isRefetching || rewards.isRefetching || earnings.isRefetching || network.isRefetching;
+  const { refreshing, refresh } = useManualRefresh([referrals, code, rewards, earnings, network]);
   const items = referrals.data ?? [];
   const total = code.data?.total_referrals ?? (referrals.data ? items.length : null);
   const converted = code.data?.converted_count ?? (referrals.data ? items.filter((item) => item.status === 'converted').length : null);
   const open = referrals.data ? items.filter((item) => OPEN_STATUSES.has(item.status)).length : null;
   const inr = earnings.data?.earnings_by_currency.INR;
   const name = user?.fullName.trim() || 'Kezza partner';
-
-  function refresh() {
-    void referrals.refetch();
-    void code.refetch();
-    void rewards.refetch();
-    void earnings.refetch();
-    void network.refetch();
-  }
 
   return (
     <ProfileShortcut initial={name.charAt(0).toUpperCase()}>

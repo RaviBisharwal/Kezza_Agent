@@ -12,6 +12,9 @@ from app.services.session_service import is_trusted_web_request
 
 logger = logging.getLogger("app.security")
 MAX_BODY_BYTES = 256 * 1024
+# Requests a minute from one address. Everyone on a clinic's Wi-Fi shares an address, and an open
+# Home screen sends about 48 a minute, so this has room for some 60 phones.
+API_LIMIT = 3_000
 _AUTH_LIMITS = {
     "/api/v1/auth/admin/login": ("admin_login", 20),
     "/api/v1/auth/otp/request": ("otp_request", 12),
@@ -112,7 +115,7 @@ class HttpSecurityMiddleware:
             if APP_ENV != "test":
                 client = request.client.host if request.client else "unknown"
                 route_limit = _AUTH_LIMITS.get(path) if request.method == "POST" else None
-                limits = (("api", 300), route_limit) if route_limit else (("api", 300),)
+                limits = (("api", API_LIMIT), route_limit) if route_limit else (("api", API_LIMIT),)
                 for group, limit in limits:
                     retry_after, first_denial = self.rates.check(client, group, limit)
                     if retry_after:

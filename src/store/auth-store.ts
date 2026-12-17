@@ -50,11 +50,14 @@ type AuthState = {
   user: AgentUser | null;
   activeApp: PartnerApp | null;
   sessionVersion: number;
+  /** This device just deleted its account. The sign-in screen says so until the next sign-in. */
+  accountDeleted: boolean;
   hydrate: () => Promise<void>;
   signIn: (accessToken: string | null, profile: AgentProfileResponse) => Promise<void>;
   chooseApp: (app: PartnerApp) => Promise<void>;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   clearSession: () => Promise<void>;
 };
 
@@ -138,6 +141,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   activeApp: null,
   sessionVersion: 0,
+  accountDeleted: false,
   hydrate: async () => {
     const { sessionVersion } = get();
     try {
@@ -185,7 +189,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (get().sessionVersion === version) {
       queryClient.clear();
       // A partner who also holds a patient wallet chooses the app again after each sign-in.
-      set({ user, accessToken, activeApp: null, isHydrated: true });
+      set({ user, accessToken, activeApp: null, isHydrated: true, accountDeleted: false });
       await saveActiveApp(null, null);
     }
   },
@@ -204,6 +208,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOut: async () => {
     const { sessionVersion, accessToken } = get();
     await apiTransport.post('/auth/logout', null, { headers: credentialHeaders(accessToken) });
+    if (get().sessionVersion === sessionVersion) await get().clearSession();
+  },
+  deleteAccount: async () => {
+    const { sessionVersion, accessToken } = get();
+    await apiTransport.delete('/auth/me', { headers: credentialHeaders(accessToken) });
+    set({ accountDeleted: true });
     if (get().sessionVersion === sessionVersion) await get().clearSession();
   },
   clearSession: async () => {

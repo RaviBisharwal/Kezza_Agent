@@ -22,7 +22,7 @@ from app.database import SessionLocal
 from app.models.agent import Agent
 from app.models.referral import Referral
 from app.models.referral_sheet_export import ReferralSheetExport
-from app.models.user import User
+from app.models.user import DELETED_PHONE_PREFIX, User
 
 logger = logging.getLogger(__name__)
 SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets"
@@ -222,6 +222,8 @@ def export_next(db: Session, writer: SheetsWriter) -> bool:
         .outerjoin(ReferralSheetExport, ReferralSheetExport.referral_id == Referral.id)
         .where(
             ReferralSheetExport.exported_at.is_(None),
+            # A patient who deleted their account before the export has no details left to send.
+            ~Referral.patient_phone_e164.startswith(DELETED_PHONE_PREFIX),
             or_(ReferralSheetExport.retry_at.is_(None), ReferralSheetExport.retry_at <= now),
         )
         .order_by(Referral.created_at, Referral.id)

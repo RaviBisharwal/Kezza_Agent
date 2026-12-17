@@ -360,13 +360,19 @@ def build_user_profile(user: User, db: Session) -> dict:
     }
 
 
+def _partner_by_code(referral_code: str, db: Session) -> Agent:
+    """The partner a code belongs to. The code of a deleted account no longer works."""
+    partner = db.scalar(
+        select(Agent).join(User, User.id == Agent.user_id)
+        .where(Agent.agent_code == referral_code.strip().upper(), User.is_active.is_(True))
+    )
+    if partner is None:
+        raise ValueError("Referral code is invalid")
+    return partner
+
+
 def add_agent_profile(user: User, db: Session, *, referral_code: str | None = None) -> Agent:
-    sponsor_id = None
-    if referral_code:
-        sponsor = db.scalar(select(Agent).where(Agent.agent_code == referral_code.strip().upper()))
-        if not sponsor:
-            raise ValueError("Referral code is invalid")
-        sponsor_id = sponsor.id
+    sponsor_id = _partner_by_code(referral_code, db).id if referral_code else None
     agent = Agent(
         user_id=user.id,
         agent_code=f"AGT-{secrets.token_hex(3).upper()}",
@@ -417,13 +423,7 @@ def register_user(
             .order_by(Referral.created_at.asc(), Referral.id.asc())
             .with_for_update()
         ).first()
-        referring_agent = None
-        if referral_code:
-            referring_agent = db.scalars(
-                select(Agent).where(Agent.agent_code == referral_code.strip().upper())
-            ).first()
-            if not referring_agent:
-                raise ValueError("Referral code is invalid")
+        referring_agent = _partner_by_code(referral_code, db) if referral_code else None
 
         if existing_ref:
             if existing_ref.patient_user_id not in (None, user.id):

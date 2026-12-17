@@ -11,6 +11,7 @@ import { useAuthSubmission, useRequestOtp } from '@/features/auth/hooks';
 import { beginPhoneVerification } from '@/features/auth/registration-proof';
 import { getErrorMessage } from '@/lib/errors';
 import { isIndianMobile, MOBILE_LENGTH_ERROR, toE164, useIndianMobileInput } from '@/lib/phone';
+import { useAuthStore } from '@/store/auth-store';
 
 const CLINIC_TERMS = 'https://www.kezza.co.in/terms.html';
 const TITLE = 'Welcome to Kezza Healthcare';
@@ -28,6 +29,7 @@ export default function LoginScreen() {
   const [error, setError] = useState('');
   const requestOtp = useRequestOtp();
   const submission = useAuthSubmission();
+  const accountDeleted = useAuthStore((state) => state.accountDeleted);
 
   function handlePhoneChange(value: string) {
     updatePhone(value);
@@ -50,6 +52,7 @@ export default function LoginScreen() {
 
   return (
     <AuthLayout title={TITLE} description={DESCRIPTION} hero={<WelcomeHero />}>
+      {accountDeleted ? <InlineNotice tone="success">Your account has been deleted.</InlineNotice> : null}
       <FormField
         label="Mobile number"
         value={phone}

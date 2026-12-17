@@ -182,5 +182,9 @@ def end_session(request: Request, response: Response, credentials: HTTPAuthoriza
         db.execute(delete(AccessSession).where(AccessSession.id == identity.session_id))
         db.commit()
         logger.info("session_logout user_id=%s", identity.user.id)
+    clear_session_cookie(request, response)
+
+
+def clear_session_cookie(request: Request, response: Response) -> None:
     if is_trusted_web_request(request):
         response.delete_cookie(WEB_SESSION_COOKIE, **_cookie_options())

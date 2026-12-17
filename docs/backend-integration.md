@@ -10,6 +10,7 @@ The FastAPI service is included in this project under `backend/`. It runs separa
 | Verify OTP | `POST /api/v1/auth/otp/verify` | Sign in an existing agent, or answer `needs_registration` with a `registration_token` for the number that was just verified. A code accepts five wrong guesses; after that every code for it, including the correct one, returns `429` until a new code is requested. A code never signs in an administrator. |
 | Register agent | `POST /api/v1/auth/register` | Create an agent account. The body must include the `registration_token` returned by verify; it is bound to that number and its latest verified code, so knowing a number is not enough to register it. The app keeps the token in memory only. A missing token returns `422`; a wrong, expired or superseded one returns `401`. |
 | Load agent profile | Included in the auth response | Confirms the signed-in role and agent ID. |
+| Delete my account | `DELETE /api/v1/auth/me` | A patient or partner permanently deletes their own account and is signed out on every device. Returns `204`, or `403` for an administrator. See [Account deletion](#account-deletion). |
 | Referral code and counts | `GET /api/v1/referrals/my-code` | Display the agent's code and `referral_link`, which opens this app's `/join` screen with the code as `?code=`. The link starts with `APP_PUBLIC_URL`, or with `kezza-agent://` when that is unset. `sponsor_code` is the code the agent signed up with, or `null`; the sponsor's name and phone are never included. |
 | Partner network | `GET /api/v1/referrals/network` | List the partners who signed up with the authenticated agent's code, with their status and patient counts but no contact details. |
 | Referral history | `GET /api/v1/referrals` | Read the authenticated agent's patient referrals and current statuses. |
@@ -44,7 +45,7 @@ The admin screen uses the existing FastAPI/JWT stack. Its workflow is: sign in a
 
 Administrator reporting covers all clinic branches. Agents can retrieve their own referral and reward data and see the active branch directory for referral entry. The schema has no branch membership for administrators or agents. Patient attribution, payment history, and wallet routes require the authenticated patient's profile.
 
-`domain_audit_events` records committed agent referral and claim actions, administrator branch, referral, payment, commission and reward changes, trusted payment verification and refund events, and operator payment and reconciliation commands. Events carry the actor category and authenticated user ID when available, object ID, and timestamp. They are written in the transaction that changes the data. The API does not expose the events. The overview reports actual ledger totals. Point balances use the current INR policy version.
+`domain_audit_events` records account deletions, committed agent referral and claim actions, administrator branch, referral, payment, commission and reward changes, trusted payment verification and refund events, and operator payment and reconciliation commands. Events carry the actor category and authenticated user ID when available, object ID, and timestamp. They are written in the transaction that changes the data. The API does not expose the events. The overview reports actual ledger totals. Point balances use the current INR policy version.
 
 ## Existing financial workflows
 
@@ -82,6 +83,19 @@ A redemption appends a `redemption` entry to `points_ledger` and a row to `patie
 The mobile form sends `follow_up_consent: true` after the agent confirms the patient's agreement. Production rejects an omitted or false confirmation, and the server records when it accepted the confirmation. Release the updated client before enabling this backend in production so agent forms can submit the confirmation. `sheet_export_consent` records when the patient agreed to the clinic's Google Sheet; the form's single consent covers both. The export sends every lead, so `sheet_export_state` in the response is `queued`, or `awaiting_configuration` until a sheet is set up. `visit_date` stores the planned visit. `referral_date` records the date the referral was added and defaults to the current date in India when omitted. Both use `YYYY-MM-DD`.
 
 Existing accounts and leads owned by another agent return the same generic unavailable message. The API only returns an existing referral ID to its referring agent. A lead for an unregistered patient stays available for attribution when the patient verifies their phone and signs up.
+
+## Account deletion
+
+**Delete my account**, at the end of the partner and patient profiles, cannot be undone. In one transaction it:
+
+- replaces the account's name with "Deleted account" and its number with a placeholder that starts with `Deleted `, and removes its email
+- does the same to the lead that referred this person, which stays in the partner's and the admin's lists
+- ends every session, cancels upcoming appointments, and removes clinic staff access
+- makes a partner inactive, so their code and QR stop working for new sign-ups
+
+Payments, coins, commissions, the audit log and the leads a partner added stay for the clinic's accounts. Nothing is paid out: the dialog tells partners to collect unpaid commission first. The number can sign up again, with a new and empty account, and can be referred again as a new lead.
+
+Rows already exported to the clinic's Google Sheet and older database backups are not changed. Remove a person's sheet row by hand if they ask. A lead that was not exported before the deletion is never sent.
 
 ## Network setup
 

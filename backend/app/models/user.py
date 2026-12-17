@@ -9,6 +9,9 @@ from app.base import Base
 # Accounts that may own a patient wallet: patients, and referral partners who are also patients.
 WALLET_ROLES = ("patient", "agent")
 
+# Replaces the mobile number of a deleted account, followed by 12 characters of its ID.
+DELETED_PHONE_PREFIX = "Deleted "
+
 
 class User(Base):
     __tablename__ = "users"

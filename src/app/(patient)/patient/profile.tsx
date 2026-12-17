@@ -7,6 +7,7 @@ import { Card, PageHeading, Screen } from '@/components/Screen';
 import { Space, useAppColors, type ThemeColors } from '@/constants/theme';
 import { usePatientDashboard, useClinicSchedulingAccess } from '@/features/patient/hooks';
 import { AppearanceSettings } from '@/features/profile/AppearanceSettings';
+import { DeleteAccountButton } from '@/features/profile/DeleteAccount';
 import { getErrorMessage } from '@/lib/errors';
 import { formatIndianPhone } from '@/lib/phone';
 import { useAuthStore } from '@/store/auth-store';
@@ -75,6 +76,7 @@ export default function PatientProfileScreen() {
           <Button variant="quiet" disabled={busy} onPress={() => setConfirming(false)}>Cancel</Button>
         </Card>
       ) : <Button variant="secondary" onPress={() => setConfirming(true)}>Sign out</Button>}
+      <DeleteAccountButton />
     </Screen>
   );
 }

@@ -82,7 +82,7 @@ The nightly backup is on the server and the database is not, so losing one does 
 
 ## Phone apps
 
-A build for Play Store or App Store needs the full address: `EXPO_PUBLIC_API_URL=https://app.kezza.co.in/api/v1`. The stores also ask for an app icon, a privacy policy page and a way to delete an account, which the app does not have yet.
+A build for Play Store or App Store needs the full address: `EXPO_PUBLIC_API_URL=https://app.kezza.co.in/api/v1`. The stores also ask for an app icon and a privacy policy page, which the app does not have yet. People delete their own account at the end of their profile.
 
 ## Tests
 

@@ -8,6 +8,7 @@ import { BackBar, Card, PageHeading, Screen } from '@/components/Screen';
 import { Radius, useAppColors, Space, type ThemeColors } from '@/constants/theme';
 import { useOpenPatientWallet } from '@/features/patient/hooks';
 import { AppearanceSettings } from '@/features/profile/AppearanceSettings';
+import { DeleteAccountButton } from '@/features/profile/DeleteAccount';
 import { useAgentReferralCode } from '@/features/referrals/hooks';
 import { RewardsSummary } from '@/features/wallet/RewardsPanel';
 import { useAgentRewards } from '@/features/wallet/hooks';
@@ -146,6 +147,7 @@ export default function ProfileScreen({ onClose, embedded = false }: { onClose?:
       >
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
+      <DeleteAccountButton />
 
       <Modal visible={signOutVisible} transparent animationType="fade" onRequestClose={() => { if (!signingOut) setSignOutVisible(false); }}>
         <View style={styles.dialogBackdrop}>

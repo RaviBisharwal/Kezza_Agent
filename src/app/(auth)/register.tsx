@@ -18,21 +18,28 @@ import { currentSessionHome, useAuthStore } from '@/store/auth-store';
 
 type PressState = PressableStateCallbackType & { focused?: boolean };
 
+/** Shown in this order, whatever order the API lists the allowed roles in. */
 const ROLE_CHOICES: Record<RegistrationRole, { label: string; detail: string; icon: IconName }> = {
-  patient: { label: 'Patient', detail: 'Book visits and earn Kezza Coins', icon: 'user' },
   agent: { label: 'Referral partner', detail: 'Refer patients and earn commission', icon: 'share-2' },
+  patient: { label: 'Patient', detail: 'Book visits and earn Kezza Coins', icon: 'user' },
 };
 
 export default function RegisterScreen() {
   const colors = useAppColors();
   const styles = createStyles(colors);
   const phone = pendingVerificationPhone();
-  const roles = allowedRegistrationRoles();
+  const allowedRoles = allowedRegistrationRoles();
+  const roles = (Object.keys(ROLE_CHOICES) as RegistrationRole[]).filter((choice) => allowedRoles.includes(choice));
   const registrationToken = readRegistrationToken(phone);
   const [name, setName] = useState('');
-  const [role, setRole] = useState<RegistrationRole>(() => roles.includes('patient') ? 'patient' : 'agent');
   const [referralCode, setReferralCode] = useState(() => readPartnerCode() ?? '');
   const [invitation, setInvitation] = useState(readPatientInvitation);
+  // New accounts start as a referral partner. Someone who opened a partner's QR code or a patient's
+  // invitation is usually a patient, and would otherwise sign up as a partner without noticing.
+  const [role, setRole] = useState<RegistrationRole>(() => {
+    const preferred = referralCode || invitation ? 'patient' : 'agent';
+    return roles.includes(preferred) ? preferred : roles[0] ?? 'patient';
+  });
   const [error, setError] = useState('');
   const registration = useRegisterAccount();
   const submission = useAuthSubmission();
@@ -74,6 +81,7 @@ export default function RegisterScreen() {
                 key={choice}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected }}
+                aria-checked={selected}
                 accessibilityLabel={`${option.label}. ${option.detail}`}
                 onPress={() => { setRole(choice); setError(''); }}
                 style={({ focused }: PressState) => [styles.roleCell, focused && styles.focused]}

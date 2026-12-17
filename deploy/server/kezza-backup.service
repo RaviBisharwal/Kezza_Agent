@@ -1,0 +1,8 @@
+[Unit]
+Description=Encrypted Kezza database backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kezza backup

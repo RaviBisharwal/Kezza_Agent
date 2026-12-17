@@ -1,0 +1,49 @@
+# The public web server. `kezza configure` replaces APP_DOMAIN and installs this as /etc/caddy/Caddyfile.
+# Caddy gets and renews the HTTPS certificate itself, and redirects HTTP to HTTPS.
+APP_DOMAIN {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Only the API's own paths are public. /health and /health/db answer on the server itself.
+	# Caddy replaces any X-Forwarded-* headers a visitor sends, so the API sees their real address.
+	@api path /api/v1 /api/v1/*
+	handle @api {
+		request_body {
+			max_size 512KB
+		}
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Built files have a hash in their name, so a browser can keep them. A missing one is a 404,
+	# never the app's page.
+	@built path /_expo/static/* /assets/*
+	handle @built {
+		root * /srv/kezza/current/web
+		header Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+
+	# Every other path, such as /join, is a screen of the app.
+	handle {
+		root * /srv/kezza/current/web
+		rewrite * /index.html
+		header {
+			Cache-Control "no-cache"
+			Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
+		file_server
+	}
+
+	handle_errors {
+		header Cache-Control "no-store"
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+}

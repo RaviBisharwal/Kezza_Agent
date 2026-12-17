@@ -27,6 +27,7 @@ backend/         FastAPI service (Python)
   app/           Endpoints, schemas, services, models and tests
   migrations/    Alembic database migrations
   scripts/       Database role setup
+deploy/          Puts the app on a server: setup, releases and backups
 docs/            Contracts, workflows and release checks
 scripts/         Starts the API and Expo together
 prisma/          Partial reference copy of the database schema; backend/app/models is the source of truth
@@ -38,6 +39,7 @@ prisma/          Partial reference copy of the database schema; backend/app/mode
 - [Backend integration](docs/backend-integration.md): API contract, commissions, agent points and coin redemptions
 - [Patient workspace](docs/patient-workspace.md)
 - [Clinical scheduling](docs/clinical-scheduling.md)
+- [Putting the app on the internet](deploy/README.md): server setup, releases and everyday commands
 - [Security release checks](docs/security-release.md): complete these before opening public access
 - [Platform audit](docs/platform-audit.md): an earlier snapshot of features and gaps
 

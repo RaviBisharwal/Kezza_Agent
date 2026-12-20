@@ -60,7 +60,7 @@ Patients and partners use this one app. A partner's QR code and referral link op
 
 ## Run on macOS
 
-Install Node.js 20 or newer, Python 3.10 or newer, and PostgreSQL. Configure the API and app environment files as described in [backend setup](backend/README.md). For Expo Go on a physical phone, set `EXPO_PUBLIC_API_URL` to the computer's Wi-Fi/LAN IP address, not `localhost`; allow port 8000 through the firewall if prompted. `npm run start:all` uses the same address for partner QR codes and links, so phones on that network can open them while it is running.
+Install Node.js 20 or newer, Python 3.10 or newer, and PostgreSQL. Configure the API and app environment files as described in [backend setup](backend/README.md). For Expo Go, connect the phone and computer to the same Wi-Fi. With `npm run start:all`, the app uses Expo's private LAN IPv4 address and the selected API port for local HTTP requests. Keep the computer's current Wi-Fi address in `EXPO_PUBLIC_API_URL` for partner QR codes and links.
 
 Configure the backend database as described in [backend setup](backend/README.md), then start both services together:
 

@@ -42,7 +42,9 @@ From the `backend` directory, install the test dependencies and run pytest. The 
 
 ## Connect the mobile app
 
-Set `EXPO_PUBLIC_API_URL` in the project root `.env` to the API base URL, including `/api/v1`. Use `http://localhost:8000/api/v1` for a simulator on the same machine, or the machine's current LAN IP for a physical phone. Start Expo in a second terminal with `npm run start`.
+Set `EXPO_PUBLIC_API_URL` in the project root `.env` to the API base URL, including `/api/v1`. When starting Expo separately with `npm run start`, set `EXPO_PUBLIC_DEV_API_PORT` to the port the backend listens on. For a local HTTP URL on a private IPv4 network, Expo Go uses the Expo server's LAN address with that port. Leave the development port empty to use a separate API host. An Expo tunnel by itself does not expose the API.
+
+If login reports a network error, open `http://<computer-wifi-ip>:<api-port>/health/db` in the phone's browser. Check that the phone and computer share a network and the API port is reachable. After changing networks, restart `npm run start:all` and scan the new Expo QR code.
 
 Partner QR codes and referral links open the address in `APP_PUBLIC_URL`. `npm run start:all` sets it from the `EXPO_PUBLIC_API_URL` host and the Expo port. When you start the API on its own, set it in `backend/.env`, for example `http://192.168.1.20:8081`, and list the same address in `WEB_ALLOWED_ORIGINS`.
 

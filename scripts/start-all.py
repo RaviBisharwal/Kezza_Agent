@@ -2,6 +2,7 @@
 
 import argparse
 import errno
+import ipaddress
 import json
 import os
 import signal
@@ -47,6 +48,36 @@ def available_port(host: str, preferred: int, *, fixed: bool, label: str) -> int
             return port
 
     raise RuntimeError(f"{label} port {preferred} is unavailable.")
+
+
+def current_address(configured: str) -> str:
+    """Use this computer's current address when the configured one no longer belongs to it.
+
+    Phones reach the API and partner links at this address. The router can give the computer a
+    new one, and a VS Code terminal keeps the EXPO_PUBLIC_API_URL that .env had when it opened.
+    """
+    try:
+        address = ipaddress.ip_address(configured)
+    except ValueError:
+        return configured  # A host name such as localhost resolves by itself.
+    family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
+    try:
+        with socket.socket(family, socket.SOCK_DGRAM) as probe:
+            probe.bind((configured, 0))
+        return configured
+    except OSError:
+        pass
+    try:
+        with socket.socket(family, socket.SOCK_DGRAM) as probe:
+            # Connecting a UDP socket sends nothing. It only picks the interface that reaches that network.
+            probe.connect((configured, 9))
+            current = probe.getsockname()[0]
+    except OSError:
+        return configured
+    if ipaddress.ip_address(current).is_loopback or ipaddress.ip_address(current).is_unspecified:
+        return configured
+    print(f"{configured} is no longer this computer's address. Using {current}, its current one.", flush=True)
+    return current
 
 
 def wait_for_backend(process: subprocess.Popen, health_url: str) -> None:
@@ -100,7 +131,8 @@ def start() -> int:
     if expo_port == backend_port:
         raise ValueError("Expo and the API need different ports. Choose another Expo port with --port.")
 
-    host = f"[{api.hostname}]" if ":" in api.hostname else api.hostname
+    api_host = current_address(api.hostname)
+    host = f"[{api_host}]" if ":" in api_host else api_host
     api_url = urlunsplit(("http", f"{host}:{backend_port}", "/api/v1", "", ""))
     configured_origins = os.environ.get("WEB_ALLOWED_ORIGINS") or backend_settings.get("WEB_ALLOWED_ORIGINS") or ""
     local_origins = [f"http://{web_host}:{expo_port}" for web_host in (host, "localhost", "127.0.0.1", "[::1]")]

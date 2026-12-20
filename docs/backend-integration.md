@@ -99,4 +99,4 @@ Rows already exported to the clinic's Google Sheet and older database backups ar
 
 ## Network setup
 
-`EXPO_PUBLIC_API_URL` must include `/api/v1`, for example `http://192.168.1.25:8000/api/v1`. A physical phone cannot reach the Mac through `localhost`; use the Mac's current Wi-Fi IP and ensure the backend listens on a network-reachable interface. The variable is bundled into the client and must contain no secret credentials.
+`EXPO_PUBLIC_API_URL` must include `/api/v1`, for example `http://192.168.1.25:8000/api/v1`. For local HTTP development, `npm run start:all` supplies `EXPO_PUBLIC_DEV_API_PORT` so Expo Go can use the Expo server's private LAN IPv4 address with the selected API port. The backend must listen on an interface reachable from the phone. The variables are bundled into the client and must contain no secret credentials.

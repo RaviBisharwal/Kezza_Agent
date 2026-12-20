@@ -80,7 +80,7 @@ export function ClinicalOperations() {
   );
 }
 
-type PanelProps = { access: Scope; run: (command: Command) => void; busy: boolean };
+type PanelProps = { access: Scope; run: (command: Command, options?: { onSuccess?: () => void }) => void; busy: boolean };
 
 function Branches({ branches, selected, select, allowAll = false }: {
   branches: Branch[]; selected: string; select: (id: string) => void; allowAll?: boolean;
@@ -211,6 +211,9 @@ function Doctors({ access, run, busy }: PanelProps) {
           <FormField label="Specialization" value={specialization} onChangeText={setSpecialization} placeholder="e.g. Dermatology" maxLength={120} />
           <AdminAction label="Add doctor" primary disabled={busy || !branchId || !name.trim() || !specialization.trim()} onPress={() => run({
             path: '/admin/doctors', method: 'post', data: { branch_id: branchId, name, specialization }, message: 'Doctor added.',
+          }, {
+            // Clear the form so a second press cannot add the same doctor twice.
+            onSuccess: () => { setName(''); setSpecialization(''); },
           })} />
         </AdminPanel>
       ) : null}

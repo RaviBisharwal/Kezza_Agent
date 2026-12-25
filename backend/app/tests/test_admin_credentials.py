@@ -124,7 +124,8 @@ def test_approved_agents_sign_in_when_public_enrollment_is_disabled(client, db_s
         db_session.rollback()
         with patch("app.admin_cli.SessionLocal") as sessions:
             sessions.begin.side_effect = lambda: operator_session(db_session)
-            provision_agent("Approved Agent", phone)
+            # Operators may type the 10 digits without +91.
+            provision_agent("Approved Agent", "98211 17011")
 
         assert client.post("/api/v1/auth/otp/request", json=phone_payload).status_code == 200
         signed_in = client.post("/api/v1/auth/otp/verify", json=verify_payload)

@@ -28,7 +28,10 @@ export default function PatientReferralScreen() {
   const createInvitation = useCreatePatientInvitation();
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const data = attribution.data;
-  const invitationLink = invitation.data?.code ? Linking.createURL('patient-invite', { queryParams: { code: invitation.data.code } }) : null;
+  // The server's link uses the clinic's public web address, so it opens for people without the app.
+  const invitationLink = invitation.data?.code
+    ? invitation.data.link || Linking.createURL('patient-invite', { queryParams: { code: invitation.data.code } })
+    : null;
 
   async function copyLink() {
     if (!invitationLink) return;

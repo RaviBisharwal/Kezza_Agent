@@ -56,7 +56,8 @@ export type Attribution = {
   converted_at?: string | null;
 };
 
-export type PatientInvitation = { code: string | null; successful_signups: number };
+/** `link` opens the app's invitation screen at the clinic's public web address, like a partner link. */
+export type PatientInvitation = { code: string | null; link?: string | null; successful_signups: number };
 
 export type Doctor = {
   id: string;

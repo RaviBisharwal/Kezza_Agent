@@ -79,11 +79,13 @@ def test_invitation_links_only_otp_verified_new_patients_and_preserves_partner_a
 
     assert client.post(INVITATION).status_code == 401
     assert client.post(INVITATION, headers=partner_headers).status_code == 403
-    assert client.get(INVITATION, headers=inviter_headers).json() == {"code": None, "successful_signups": 0}
+    assert client.get(INVITATION, headers=inviter_headers).json() == {"code": None, "link": None, "successful_signups": 0}
     issued = client.post(INVITATION, headers=inviter_headers)
     assert issued.status_code == 200
     assert issued.json() == client.post(INVITATION, headers=inviter_headers).json()
     code = issued.json()["code"]
+    link = issued.json()["link"]
+    assert link.endswith(f"patient-invite?code={code}")
 
     phone = "+919812555012"
     payload = {"phone_e164": phone, "full_name": "Invited patient", "role": "patient", "patient_invitation_code": code}
@@ -105,8 +107,8 @@ def test_invitation_links_only_otp_verified_new_patients_and_preserves_partner_a
     assert registered.status_code == 200, registered.text
     patient_headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
     assert client.post(path, json=payload).status_code == 409
-    assert client.get(INVITATION, headers=inviter_headers).json() == {"code": code, "successful_signups": 1}
-    assert client.get(INVITATION, headers=patient_headers).json() == {"code": None, "successful_signups": 0}
+    assert client.get(INVITATION, headers=inviter_headers).json() == {"code": code, "link": link, "successful_signups": 1}
+    assert client.get(INVITATION, headers=patient_headers).json() == {"code": None, "link": None, "successful_signups": 0}
     attribution = client.get("/api/v1/referrals/patient-attribution", headers=patient_headers).json()
     assert attribution["referring_agent_code"] == "AGT-PATIENT-INVITE"
     assert client.get(PATH, headers=patient_headers).json()["total_points"] == 0

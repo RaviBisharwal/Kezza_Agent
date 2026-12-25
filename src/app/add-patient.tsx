@@ -11,7 +11,7 @@ import { DuplicateReferralError, useCreateReferralLead, useReferralBranches } fr
 import { formatReferralDate } from '@/features/referrals/dates';
 import { ReferralDateField } from '@/features/referrals/ReferralDateField';
 import { getErrorMessage } from '@/lib/errors';
-import { isIndianMobile, MOBILE_LENGTH_ERROR, toE164, useIndianMobileInput } from '@/lib/phone';
+import { isIndianMobile, MOBILE_FORMAT_ERROR, MOBILE_LENGTH_ERROR, toE164, useIndianMobileInput } from '@/lib/phone';
 import { SERVICE_FAMILIES } from '@/constants/services';
 
 function dismissModal() {
@@ -28,7 +28,7 @@ export default function AddPatientScreen() {
   const colors = useAppColors();
   const styles = createStyles(colors);
   const [name, setName] = useState('');
-  const { number: phone, hasExtraDigits, update: updatePhone } = useIndianMobileInput();
+  const { text: phoneText, number: phone, hasExtraDigits, update: updatePhone } = useIndianMobileInput();
   const [serviceFamilyId, setServiceFamilyId] = useState('');
   const [serviceCategoryId, setServiceCategoryId] = useState('');
   const [serviceOption, setServiceOption] = useState('');
@@ -61,7 +61,7 @@ export default function AddPatientScreen() {
     setError('');
     setServiceError('');
     if (name.trim().length < 2) { setError("Enter the patient's full name."); return; }
-    if (!isIndianMobile(phone)) { setError('Enter a valid 10-digit Indian mobile number.'); return; }
+    if (!isIndianMobile(phone)) { setError(MOBILE_FORMAT_ERROR); return; }
     if (!visitDate) { setError('Select the patient’s planned visit date.'); return; }
     if (!service) { setServiceError('Select one service category and subservice.'); return; }
     if (!consent) { setError('Confirm that the patient agreed to have their details shared with Kezza.'); return; }
@@ -130,7 +130,7 @@ export default function AddPatientScreen() {
       <Card>
         <Text accessibilityRole="header" style={styles.sectionHeader}>Patient details</Text>
         <FormField label="Patient full name" value={name} onChangeText={setName} placeholder="Enter full name" autoCapitalize="words" maxLength={150} />
-        <FormField label="Mobile number" value={phone} onChangeText={handlePhoneChange} placeholder="9876543210" keyboardType="phone-pad" prefix="+91" />
+        <FormField label="Mobile number" value={phoneText} onChangeText={handlePhoneChange} placeholder="9876543210" keyboardType="phone-pad" prefix="+91" />
         {hasExtraDigits ? <InlineNotice tone="error">{MOBILE_LENGTH_ERROR}</InlineNotice> : null}
         <ReferralDateField title="Planned visit date" value={visitDate} onChange={(date) => { setVisitDate(date); setError(''); }} />
         {branches.data?.length ? (

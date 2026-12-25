@@ -33,7 +33,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.database import SessionLocal
 from app.models.patient import Patient
 from app.models.user import User
-from app.schemas.auth import ADMIN_NEW_PASSWORD_MIN_LENGTH, INDIAN_MOBILE_PATTERN
+from app.schemas.auth import ADMIN_NEW_PASSWORD_MIN_LENGTH, INDIAN_MOBILE_PATTERN, to_indian_e164
 from app.services.admin_credentials import (
     encrypt_totp_secret,
     find_totp_step,
@@ -98,7 +98,7 @@ def provision_admin(
         raise ValueError("Administrator name must contain 1 to 150 characters")
 
     clean_email = email.strip().lower() if email else None
-    clean_phone = phone_e164.strip() if phone_e164 else None
+    clean_phone = to_indian_e164(phone_e164) if phone_e164 else None
 
     if not clean_email and not clean_phone:
         raise ValueError("Either an administrator email or phone number is required")
@@ -107,7 +107,7 @@ def provision_admin(
 
     if clean_phone and not PHONE_PATTERN.fullmatch(clean_phone):
         raise ValueError(
-            "Phone number must be an Indian mobile in E.164 format, for example +919876543210"
+            "Phone number must be an Indian mobile number: 10 digits, or +91 and the 10 digits, for example +919876543210"
         )
 
     if password is not None:
@@ -229,11 +229,11 @@ def cmd_enroll_admin_mfa(email: str, *, replace: bool = False) -> None:
 
 def provision_agent(name: str, phone_e164: str) -> None:
     full_name = name.strip()
-    phone = phone_e164.strip()
+    phone = to_indian_e164(phone_e164)
     if not 1 <= len(full_name) <= 150:
         raise ValueError("Agent name must contain 1 to 150 characters")
     if not PHONE_PATTERN.fullmatch(phone):
-        raise ValueError("Agent phone must be an Indian mobile number in E.164 format")
+        raise ValueError("Agent phone must be an Indian mobile number: 10 digits, or +91 and the 10 digits")
     with SessionLocal.begin() as db:
         lock_otp_phone(phone, db)
         lock_referral_phone(db, phone)
@@ -251,7 +251,7 @@ def _get_admin_id(db, admin_phone: Optional[str] = None) -> uuid.UUID:
     """Find the specified admin or the first active admin user."""
     if admin_phone:
         admin_user = db.scalar(
-            select(User).where(User.phone_e164 == admin_phone.strip(), User.role == "admin", User.is_active.is_(True))
+            select(User).where(User.phone_e164 == to_indian_e164(admin_phone), User.role == "admin", User.is_active.is_(True))
         )
         if not admin_user:
             raise ValueError("An active administrator with that phone number was not found.")
@@ -367,7 +367,7 @@ def cmd_record_payment(
     branch_id: Optional[str] = None,
 ) -> None:
     """Record a treatment payment, automatically calculating agent commission."""
-    patient_phone = patient_phone.strip()
+    patient_phone = to_indian_e164(patient_phone)
     if not payment_reference:
         payment_reference = f"INV-{secrets.token_hex(4).upper()}"
 
@@ -418,7 +418,7 @@ def main() -> None:
     p_prov = subparsers.add_parser("provision", help="Provision or update an administrator account")
     p_prov.add_argument("--name", default="Super Admin", help="Admin display name")
     p_prov.add_argument("--email", default=None, help="Administrator email (e.g. admin@kezza.com)")
-    p_prov.add_argument("--phone", default=None, help="Admin phone in E.164 format (+91...)")
+    p_prov.add_argument("--phone", default=None, help="Admin mobile: 10 digits or +91...")
     p_prov.add_argument("--promote-existing", action="store_true", help="Promote an existing account to admin")
     p_prov.add_argument(
         "--super-admin", action="store_true",
@@ -430,7 +430,7 @@ def main() -> None:
     p_mfa.add_argument("--email", required=True, help="Administrator email")
     p_mfa.add_argument("--replace", action="store_true", help="Replace an enrolled authenticator after identity verification")
     p_agent = subparsers.add_parser("provision-agent", help="Allow an agent account to sign in using its phone")
-    p_agent.add_argument("--phone", required=True, help="Agent phone in E.164 format (+91...)")
+    p_agent.add_argument("--phone", required=True, help="Agent mobile: 10 digits or +91...")
     p_agent.add_argument("--name", required=True, help="Agent display name")
 
     # 2. List pending commissions
@@ -441,7 +441,7 @@ def main() -> None:
     p_app.add_argument("--id", help="UUID of the commission to approve")
     p_app.add_argument("--all", action="store_true", help="Approve all pending commissions after showing their count and total")
     p_app.add_argument("--yes", action="store_true", help="With --all, skip the confirmation prompt")
-    p_app.add_argument("--admin-phone", default=None, help="Admin phone number performing the approval")
+    p_app.add_argument("--admin-phone", default=None, help="Mobile number of the admin approving: 10 digits or +91...")
 
     p_reconcile = subparsers.add_parser("reconcile-commissions", help="Preview missing approval requests for verified referral treatments")
     p_reconcile.add_argument("--apply", action="store_true", help="Save the requests in the pending approval queue")
@@ -451,7 +451,7 @@ def main() -> None:
 
     # 4. Record payment (triggers automatic commission calculation)
     p_pay = subparsers.add_parser("record-payment", help="Record patient payment & auto-calculate commission")
-    p_pay.add_argument("--patient-phone", required=True, help="Patient mobile (+91...)")
+    p_pay.add_argument("--patient-phone", required=True, help="Patient mobile: 10 digits or +91...")
     p_pay.add_argument("--treatment", required=True, help="Treatment name (e.g. 'Dental Cleaning')")
     p_pay.add_argument("--amount", required=True, type=Decimal, help="Payment amount in Rupees (e.g. 50000)")
     p_pay.add_argument("--reference", default=None, help="Unique invoice/payment reference")

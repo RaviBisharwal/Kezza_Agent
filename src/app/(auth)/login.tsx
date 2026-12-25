@@ -10,7 +10,7 @@ import { LightColors, Radius, Space, useAppColors, type ThemeColors } from '@/co
 import { useAuthSubmission, useRequestOtp } from '@/features/auth/hooks';
 import { beginPhoneVerification } from '@/features/auth/registration-proof';
 import { getErrorMessage } from '@/lib/errors';
-import { isIndianMobile, MOBILE_LENGTH_ERROR, toE164, useIndianMobileInput } from '@/lib/phone';
+import { isIndianMobile, MOBILE_FORMAT_ERROR, MOBILE_LENGTH_ERROR, toE164, useIndianMobileInput } from '@/lib/phone';
 import { useAuthStore } from '@/store/auth-store';
 
 const CLINIC_TERMS = 'https://www.kezza.co.in/terms.html';
@@ -25,7 +25,7 @@ const FEATURES: { key: string; label: string; icon?: IconName }[] = [
 export default function LoginScreen() {
   const colors = useAppColors();
   const styles = createStyles(colors);
-  const { number: phone, hasExtraDigits, update: updatePhone } = useIndianMobileInput();
+  const { text: phoneText, number: phone, hasExtraDigits, update: updatePhone } = useIndianMobileInput();
   const [error, setError] = useState('');
   const requestOtp = useRequestOtp();
   const submission = useAuthSubmission();
@@ -39,7 +39,7 @@ export default function LoginScreen() {
   function submit() {
     setError('');
     if (hasExtraDigits) return;
-    if (!isIndianMobile(phone)) { setError('Enter a valid 10-digit Indian mobile number.'); return; }
+    if (!isIndianMobile(phone)) { setError(MOBILE_FORMAT_ERROR); return; }
     void submission.run(async () => {
       try {
         const phoneE164 = toE164(phone);
@@ -55,10 +55,10 @@ export default function LoginScreen() {
       {accountDeleted ? <InlineNotice tone="success">Your account has been deleted.</InlineNotice> : null}
       <FormField
         label="Mobile number"
-        value={phone}
+        value={phoneText}
         onChangeText={handlePhoneChange}
         placeholder="9876543210"
-        keyboardType="number-pad"
+        keyboardType="phone-pad"
         autoComplete="tel-national"
         prefix="🇮🇳 +91"
       />

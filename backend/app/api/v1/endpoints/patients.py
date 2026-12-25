@@ -43,6 +43,7 @@ class PatientDashboard(BaseModel):
 
 class PatientInvitationSummary(BaseModel):
     code: UUID | None
+    link: str | None = None
     successful_signups: int
 
 
